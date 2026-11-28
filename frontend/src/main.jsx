@@ -11,7 +11,8 @@ createRoot(document.getElementById('root')).render(
   <CaptainContext>
     <UserContext>
       <SocketProvider>
-        <BrowserRouter>
+        {/* v7_startTransition: while the next page's code loads, the current page stays on screen instead of flashing a loader */}
+        <BrowserRouter future={{ v7_startTransition: true }}>
           <App />
         </BrowserRouter>
       </SocketProvider>

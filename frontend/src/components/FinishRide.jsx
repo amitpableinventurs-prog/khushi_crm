@@ -26,12 +26,6 @@ const FinishRide = ({ ride, setFinishRidePanel, paymentReceived, paymentMethod =
 
     return (
         <div>
-            <h5
-                className='p-1 text-center w-[93%] absolute top-0 cursor-pointer'
-                onClick={() => setFinishRidePanel(false)}
-            >
-                <i className="text-3xl text-gray-300 ri-arrow-down-wide-line"></i>
-            </h5>
 
             <h3 className='text-2xl font-bold mb-5'>Finish Delivery</h3>
 

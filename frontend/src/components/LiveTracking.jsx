@@ -1,108 +1,101 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 
 const defaultCenter = { lat: 28.6139, lng: 77.2090 }
 
-const LiveTracking = ({ pickupCoords, destinationCoords, showRoute, hideControls }) => {
-    const [currentPosition, setCurrentPosition] = useState(defaultCenter)
-    const [carPos, setCarPos] = useState(defaultCenter)
-    const [progress, setProgress] = useState(0)
+// Distance in metres between two points (haversine)
+const metresBetween = (a, b) => {
+    const R = 6371000
+    const toRad = (d) => (d * Math.PI) / 180
+    const dLat = toRad(b.lat - a.lat)
+    const dLng = toRad(b.lng - a.lng)
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2
+    return 2 * R * Math.asin(Math.sqrt(h))
+}
+
+// A GPS fix closer than this to the map centre doesn't move the map.
+// Every change of the embed URL reloads the whole map, so small GPS jitter
+// would make it flash again and again.
+const RECENTER_METRES = 150
+
+const MAP_TYPES = [
+    { id: 'm', label: 'Map', icon: 'ri-map-2-fill', color: 'text-gray-900' },
+    { id: 'k', label: 'Satellite', icon: 'ri-earth-fill', color: 'text-blue-500' },
+    { id: 'h', label: 'Hybrid', icon: 'ri-road-map-fill', color: 'text-emerald-500' },
+]
+
+// Google Maps embed. With `from` and `to` (addresses) it shows the route of
+// the delivery; otherwise it is centred on the device's location.
+const LiveTracking = ({ from, to, hideControls, controlsClassName = 'top-3 right-3' }) => {
+    const [center, setCenter] = useState(defaultCenter)
     // mapType: 'm' (Roadmap), 'k' (Satellite), 'h' (Hybrid)
     const [mapType, setMapType] = useState('m')
-    const [zoom, setZoom] = useState(15)
+    const [loaded, setLoaded] = useState(false)
+    const showRoute = Boolean(from && to)
 
-    // Get real GPS position
     useEffect(() => {
-        if (!navigator.geolocation) return
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                const p = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-                setCurrentPosition(p)
-                setCarPos(p)
-            },
-            () => {
-                setCurrentPosition(defaultCenter)
-                setCarPos(defaultCenter)
-            }
-        )
-
-        const watchId = navigator.geolocation.watchPosition(
-            (pos) => {
-                const p = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-                setCurrentPosition(p)
-            },
-            () => {}
-        )
+        if (showRoute || !navigator.geolocation) return
+        const update = (pos) => {
+            const p = { lat: Number(pos.coords.latitude.toFixed(5)), lng: Number(pos.coords.longitude.toFixed(5)) }
+            setCenter(prev => (metresBetween(prev, p) < RECENTER_METRES && prev !== defaultCenter ? prev : p))
+        }
+        navigator.geolocation.getCurrentPosition(update, () => {}, { maximumAge: 60000, timeout: 10000 })
+        const watchId = navigator.geolocation.watchPosition(update, () => {}, { maximumAge: 30000 })
         return () => navigator.geolocation.clearWatch(watchId)
-    }, [])
-
-    // Animate car smoothly along trip route
-    useEffect(() => {
-        if (!showRoute) return
-        const interval = setInterval(() => {
-            setProgress((prev) => (prev >= 1 ? 0 : prev + 0.03))
-        }, 300)
-        return () => clearInterval(interval)
     }, [showRoute])
 
-    useEffect(() => {
-        if (!showRoute) return
-        const start = pickupCoords || currentPosition
-        const end = destinationCoords || { lat: start.lat + 0.03, lng: start.lng + 0.03 }
+    const mapUrl = useMemo(() => {
+        if (showRoute) {
+            return `https://maps.google.com/maps?saddr=${encodeURIComponent(from)}&daddr=${encodeURIComponent(to)}&t=${mapType}&output=embed`
+        }
+        return `https://maps.google.com/maps?q=${center.lat},${center.lng}&t=${mapType}&z=15&output=embed`
+    }, [showRoute, from, to, center, mapType])
 
-        setCarPos({
-            lat: start.lat + (end.lat - start.lat) * progress,
-            lng: start.lng + (end.lng - start.lng) * progress,
-        })
-    }, [progress, pickupCoords, destinationCoords, showRoute, currentPosition])
-
-    const center = showRoute ? carPos : currentPosition
-
-    const handleRecenter = () => {
-        if (!navigator.geolocation) return
-        navigator.geolocation.getCurrentPosition((pos) => {
-            setCurrentPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-            setZoom(16)
-        })
-    }
-
-    const zoomIn = () => setZoom(z => Math.min(z + 1, 19))
-    const zoomOut = () => setZoom(z => Math.max(z - 1, 10))
-
-    // Google Maps embed URL with dynamic map type and zoom level
-    const mapUrl = `https://maps.google.com/maps?q=${center.lat},${center.lng}&t=${mapType}&z=${zoom}&output=embed`
+    // show the placeholder again while a new map loads
+    useEffect(() => { setLoaded(false) }, [mapUrl])
 
     return (
-        <div className='relative w-full h-full min-h-[300px] bg-slate-950 overflow-hidden group'>
-            {/* Interactive Map View */}
+        <div className='relative w-full h-full min-h-[300px] bg-slate-200 overflow-hidden'>
+            {/* placeholder while the map loads */}
+            <div aria-hidden='true' className={`absolute inset-0 skeleton transition-opacity duration-500 ${loaded ? 'opacity-0' : 'opacity-100'}`}>
+                <div className='absolute inset-0 flex items-center justify-center'>
+                    <i className='ri-map-pin-2-fill text-4xl text-slate-400 animate-pulse'></i>
+                </div>
+            </div>
+
             <iframe
+                key={mapUrl}
                 title='Live Tracking Map'
                 width='100%'
                 height='100%'
                 style={{ border: 0, minHeight: '100%' }}
-                loading='lazy'
                 allowFullScreen
+                referrerPolicy='no-referrer-when-downgrade'
                 src={mapUrl}
-                className='w-full h-full border-0 filter contrast-[1.04] brightness-[0.98] transition-all duration-300'
+                onLoad={() => setLoaded(true)}
+                className={`absolute inset-0 w-full h-full border-0 transition-opacity duration-500 ${loaded ? 'opacity-100' : 'opacity-0'}`}
             ></iframe>
 
-            {/* Map Mode Selector Bar (Hidden when searching locations) */}
-            <div className={`absolute top-3 left-3 z-30 bg-black/90 backdrop-blur-xl border border-white/20 p-1 rounded-2xl flex items-center gap-1 shadow-2xl transition-opacity duration-200 ${hideControls ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                {[
-                    { id: 'm', label: 'Map', icon: 'ri-map-2-fill', color: 'text-gray-900' },
-                    { id: 'k', label: 'Satellite', icon: 'ri-earth-fill', color: 'text-blue-500' },
-                    { id: 'h', label: 'Hybrid', icon: 'ri-road-map-fill', color: 'text-emerald-500' },
-                ].map(type => (
+            {/* Map type switch (hidden while the location search is open) */}
+            <div
+                role='group'
+                aria-label='Map type'
+                className={`absolute ${controlsClassName} z-30 bg-white/95 border border-gray-200/80 p-1 rounded-2xl flex items-center gap-0.5 shadow-float transition-opacity duration-200 ${hideControls ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+            >
+                {MAP_TYPES.map(type => (
                     <button
                         key={type.id}
+                        type='button'
                         onClick={() => setMapType(type.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 ${
+                        aria-pressed={mapType === type.id}
+                        title={type.label}
+                        className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-colors duration-200 flex items-center gap-1.5 ${
                             mapType === type.id
-                                ? 'bg-white text-black shadow-lg scale-105'
-                                : 'text-gray-300 hover:text-white hover:bg-white/15'
+                                ? 'bg-gray-900 text-white'
+                                : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
                         }`}
                     >
-                        <i className={`${type.icon} text-sm ${mapType === type.id ? type.color : ''}`}></i>
-                        {type.label}
+                        <i className={`${type.icon} text-sm ${mapType === type.id ? '' : type.color}`}></i>
+                        <span className='hidden sm:inline'>{type.label}</span>
                     </button>
                 ))}
             </div>

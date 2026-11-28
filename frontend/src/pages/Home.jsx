@@ -1,6 +1,4 @@
 import React, { useEffect, useRef, useState, useContext } from 'react'
-import { useGSAP } from '@gsap/react'
-import gsap from 'gsap'
 import axios from 'axios'
 import 'remixicon/fonts/remixicon.css'
 import LocationSearchPanel from '../components/LocationSearchPanel'
@@ -8,24 +6,31 @@ import VehiclePanel from '../components/VehiclePanel'
 import ConfirmRide from '../components/ConfirmRide'
 import LookingForDriver from '../components/LookingForDriver'
 import WaitingForDriver from '../components/WaitingForDriver'
+import BottomSheet from '../components/BottomSheet'
+import Brand from '../components/Brand'
 import { SocketContext } from '../context/SocketContext'
 import { UserDataContext } from '../context/UserContext'
 import PushNotificationButton from '../components/PushNotificationButton'
 import { useNavigate, Link } from 'react-router-dom'
 import LiveTracking from '../components/LiveTracking'
+import RateDriver from '../components/RateDriver'
+import { api } from '../api'
 
 const EMPTY_GOODS = { goodsType: '', goodsWeight: '', receiverName: '', receiverPhone: '', helpers: 0, notes: '' }
+
+const QUICK_PLACES = [
+    { icon: 'ri-map-pin-2-line', label: 'Connaught Place' },
+    { icon: 'ri-building-4-line', label: 'Cyber Hub' },
+    { icon: 'ri-store-2-line', label: 'Karol Bagh' },
+    { icon: 'ri-building-2-line', label: 'Nehru Place' },
+]
+
+const locationInput = 'bg-gray-50 pl-10 pr-4 py-3.5 text-sm rounded-2xl w-full border border-gray-200 focus:border-gray-900 focus:bg-white focus:ring-4 focus:ring-gray-900/5 focus:outline-none transition-[border-color,background-color,box-shadow] duration-200 text-gray-900 font-semibold placeholder:text-gray-400 placeholder:font-medium'
 
 const Home = () => {
     const [pickup, setPickup] = useState('')
     const [destination, setDestination] = useState('')
     const [panelOpen, setPanelOpen] = useState(false)
-    const vehiclePanelRef = useRef(null)
-    const confirmRidePanelRef = useRef(null)
-    const vehicleFoundRef = useRef(null)
-    const waitingForDriverRef = useRef(null)
-    const panelRef = useRef(null)
-    const panelCloseRef = useRef(null)
 
     const [vehiclePanel, setVehiclePanel] = useState(false)
     const [confirmRidePanel, setConfirmRidePanel] = useState(false)
@@ -214,32 +219,19 @@ const Home = () => {
 
     const submitHandler = (e) => e.preventDefault()
 
-    // GSAP animations
-    useGSAP(() => {
-        if (panelOpen) {
-            gsap.to(panelRef.current, { height: '70%', padding: 24 })
-            gsap.to(panelCloseRef.current, { opacity: 1 })
-        } else {
-            gsap.to(panelRef.current, { height: '0%', padding: 0 })
-            gsap.to(panelCloseRef.current, { opacity: 0 })
-        }
-    }, [panelOpen])
+    // Delivered order the customer hasn't rated yet: asked once, right after delivery
+    const [toRate, setToRate] = useState(null)
+    useEffect(() => {
+        if (!user?._id) return
+        api.get('/rides/unrated').then(res => setToRate(res.data || null)).catch(() => {})
+    }, [user])
+    const skipRating = () => {
+        if (toRate) api.post(`/rides/${toRate._id}/skip-rating`).catch(() => {})
+        setToRate(null)
+    }
 
-    useGSAP(() => {
-        gsap.to(vehiclePanelRef.current, { transform: vehiclePanel ? 'translateY(0)' : 'translateY(100%)' })
-    }, [vehiclePanel])
-
-    useGSAP(() => {
-        gsap.to(confirmRidePanelRef.current, { transform: confirmRidePanel ? 'translateY(0)' : 'translateY(100%)' })
-    }, [confirmRidePanel])
-
-    useGSAP(() => {
-        gsap.to(vehicleFoundRef.current, { transform: vehicleFound ? 'translateY(0)' : 'translateY(100%)' })
-    }, [vehicleFound])
-
-    useGSAP(() => {
-        gsap.to(waitingForDriverRef.current, { transform: waitingForDriver ? 'translateY(0)' : 'translateY(100%)' })
-    }, [waitingForDriver])
+    // any booking step on screen hides the search drawer
+    const anySheetOpen = vehiclePanel || confirmRidePanel || vehicleFound || waitingForDriver || Boolean(toRate)
 
     async function findTrip() {
         setIsFindingFare(true)
@@ -334,171 +326,199 @@ const Home = () => {
 
     return (
         <div className='h-screen relative overflow-hidden bg-slate-100'>
-            {/* Modern Floating Top Navigation Bar */}
-            <div className='fixed top-3 left-3 right-3 z-50 flex items-center justify-between px-4 py-2.5 bg-white/85 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-white/60 transition-all'>
-                <div className='flex items-center gap-3'>
-                    <span className='text-lg font-black tracking-tight text-gray-900'>Khushi<span className='text-blue-500'> Transport</span></span>
-                    <span className='h-4 w-px bg-gray-200'></span>
-                    <span className='text-xs font-bold text-gray-700 hidden sm:inline-block'>Goods Delivery</span>
+            {/* Floating top bar */}
+            <header className='fixed top-3 inset-x-3 z-50 flex items-center justify-between gap-3 pl-3 pr-2 py-2 bg-white/90 backdrop-blur-md rounded-2xl shadow-float border border-white/70'>
+                <div className='flex items-center gap-3 min-w-0'>
+                    <Brand to='/home' tone='dark' size='sm' accent='text-blue-600' />
+                    <span className='hidden sm:block h-5 w-px bg-gray-200'></span>
+                    <span className='hidden sm:block text-xs font-semibold text-gray-500'>Goods Delivery</span>
                 </div>
 
-                <div className='flex items-center gap-2'>
-                    <div className='text-right hidden sm:block mr-1'>
+                <div className='flex items-center gap-1.5'>
+                    <div className='text-right hidden sm:block mr-1.5'>
                         <p className='text-[10px] uppercase tracking-wider text-gray-400 font-semibold'>Logged in as</p>
                         <p className='text-xs font-bold capitalize text-gray-800'>{user?.fullname?.firstname || 'Customer'}</p>
                     </div>
                     <PushNotificationButton />
                     <Link
+                        to='/orders'
+                        className='h-9 w-9 sm:w-auto sm:px-3 bg-gray-100 hover:bg-gray-900 hover:text-white flex items-center justify-center gap-1.5 rounded-xl transition-colors duration-200 text-gray-700'
+                        title='My orders'
+                        aria-label='My orders'
+                    >
+                        <i className="ri-file-list-3-line text-sm"></i>
+                        <span className='hidden sm:inline text-xs font-semibold'>My orders</span>
+                    </Link>
+                    <Link
                         to='/profile'
-                        className='h-9 w-9 bg-gray-100/80 hover:bg-black hover:text-white flex items-center justify-center rounded-xl transition-all duration-200 text-gray-700 shadow-sm'
-                        title='Profile Settings'
+                        className='h-9 w-9 bg-gray-100 hover:bg-gray-900 hover:text-white flex items-center justify-center rounded-xl transition-colors duration-200 text-gray-700'
+                        title='Profile'
+                        aria-label='Profile'
                     >
                         <i className="ri-user-3-line text-sm"></i>
                     </Link>
                     <Link
                         to='/user/logout'
-                        className='h-9 w-9 bg-red-50 hover:bg-red-500 hover:text-white flex items-center justify-center rounded-xl transition-all duration-200 text-red-600 shadow-sm'
+                        className='h-9 w-9 bg-red-50 hover:bg-red-500 hover:text-white flex items-center justify-center rounded-xl transition-colors duration-200 text-red-600'
                         title='Log out'
+                        aria-label='Log out'
                     >
                         <i className="ri-logout-box-r-line text-sm"></i>
                     </Link>
                 </div>
+            </header>
+
+            {/* Map, full screen behind the floating bars */}
+            <div className='absolute inset-0'>
+                <LiveTracking hideControls={panelOpen} controlsClassName='top-[84px] right-3' />
             </div>
 
-            {/* Interactive Map View */}
-            <div className='h-screen w-screen pt-16'>
-                <LiveTracking hideControls={panelOpen} />
-            </div>
+            {/* Booking card: a bottom drawer on phones, a floating panel on the left on wide screens */}
+            <div
+                className={`absolute inset-x-0 bottom-0 top-[76px] z-20 flex flex-col justify-end pointer-events-none
+                    md:inset-x-auto md:left-4 md:top-[88px] md:bottom-4 md:w-[400px] md:justify-start
+                    transition-[opacity,transform,visibility] duration-300 ease-out
+                    ${anySheetOpen ? 'opacity-0 translate-y-6 invisible' : 'opacity-100 translate-y-0 visible'}`}
+            >
+                <div className='pointer-events-auto flex max-h-full flex-col bg-white rounded-t-[28px] md:rounded-[28px] shadow-sheet md:shadow-2xl'>
+                    <div className='shrink-0 px-5 pt-3 md:pt-5'>
+                        <div className='w-11 h-1.5 bg-gray-200 rounded-full mx-auto mb-4 md:hidden'></div>
 
-            {/* Bottom Input Drawer — hidden when any overlay panel is open */}
-            <div className={`flex flex-col justify-end h-screen absolute top-0 w-full pointer-events-none transition-all duration-300 ${vehiclePanel || confirmRidePanel || vehicleFound || waitingForDriver ? 'opacity-0 translate-y-10' : 'opacity-100'}`}>
-                <div className='pointer-events-auto h-auto p-5 bg-white/95 backdrop-blur-xl relative shadow-[0_-15px_40px_rgba(0,0,0,0.12)] rounded-t-3xl border-t border-white/40'>
-                    {/* Grab handle indicator */}
-                    <div className='w-12 h-1 bg-gray-300/80 rounded-full mx-auto mb-4'></div>
-
-                    <h5
-                        ref={panelCloseRef}
-                        onClick={() => setPanelOpen(false)}
-                        className='absolute opacity-0 right-6 top-5 text-2xl cursor-pointer text-gray-400 hover:text-black'
-                    >
-                        <i className="ri-arrow-down-wide-line"></i>
-                    </h5>
-
-                    <div className='flex items-center justify-between mb-4'>
-                        <div>
-                            <h4 className='text-xl font-black text-gray-900 leading-tight'>Send goods anywhere</h4>
-                            <p className='text-xs text-gray-400'>Enter pickup and drop to see vehicle prices</p>
-                        </div>
-                        <button
-                            onClick={getCurrentLocation}
-                            type='button'
-                            className='text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 active:scale-95 px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-sm'
-                        >
-                            <i className="ri-crosshair-2-fill text-green-600 text-sm"></i> Current Location
-                        </button>
-                    </div>
-
-                    <form onSubmit={submitHandler} className='space-y-2.5 relative'>
-                        <div className="absolute h-10 w-0.5 top-6 left-4 bg-gray-900 rounded-full z-10"></div>
-
-                        <div className='relative'>
-                            <div className='absolute left-3.5 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-full bg-black z-10 ring-4 ring-black/10'></div>
-                            <input
-                                onClick={() => {
-                                    setPanelOpen(true)
-                                    setActiveField('pickup')
-                                }}
-                                value={pickup}
-                                onChange={handlePickupChange}
-                                className='bg-gray-50 pl-10 pr-4 py-3.5 text-sm rounded-2xl w-full border border-gray-200 focus:border-black focus:bg-white focus:outline-none transition-all text-gray-900 font-semibold placeholder:text-gray-400 shadow-inner'
-                                type="text"
-                                placeholder='Pickup location'
-                            />
-                        </div>
-
-                        <div className='relative'>
-                            <div className='absolute left-3.5 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-sm bg-gray-600 z-10'></div>
-                            <input
-                                onClick={() => {
-                                    setPanelOpen(true)
-                                    setActiveField('destination')
-                                }}
-                                value={destination}
-                                onChange={handleDestinationChange}
-                                className='bg-gray-50 pl-10 pr-4 py-3.5 text-sm rounded-2xl w-full border border-gray-200 focus:border-black focus:bg-white focus:outline-none transition-all text-gray-900 font-semibold placeholder:text-gray-400 shadow-inner'
-                                type="text"
-                                placeholder='Drop location'
-                            />
-                        </div>
-                    </form>
-
-                    {/* Quick Location Shortcuts */}
-                    {!panelOpen && (
-                        <div className='flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar pb-1'>
-                            {[
-                                { icon: 'ri-map-pin-2-line', label: 'Connaught Place' },
-                                { icon: 'ri-building-4-line', label: 'Cyber Hub' },
-                                { icon: 'ri-store-2-line', label: 'Karol Bagh' },
-                                { icon: 'ri-building-2-line', label: 'Nehru Place' }
-                            ].map((chip, idx) => (
+                        <div className='flex items-start justify-between gap-3 mb-4'>
+                            <div className='min-w-0'>
+                                <h2 className='text-xl font-bold text-gray-900 leading-tight'>Send goods anywhere</h2>
+                                <p className='text-xs text-gray-500 mt-0.5'>Enter pickup and drop to see vehicle prices</p>
+                            </div>
+                            {panelOpen && (
                                 <button
-                                    key={idx}
-                                    onClick={() => {
-                                        setDestination(`${chip.label}, New Delhi`)
+                                    type='button'
+                                    onClick={() => setPanelOpen(false)}
+                                    aria-label='Close search'
+                                    title='Close search'
+                                    className='h-8 w-8 shrink-0 rounded-xl bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 animate-fade-in'
+                                >
+                                    <i className="ri-arrow-down-s-line text-lg"></i>
+                                </button>
+                            )}
+                        </div>
+
+                        <form onSubmit={submitHandler} className='space-y-2.5 relative'>
+                            <div className="absolute h-[26px] w-0.5 top-[34px] left-[19px] bg-gray-300 rounded-full z-10"></div>
+
+                            <div className='relative'>
+                                <div className='absolute left-3.5 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-full bg-gray-900 z-10 ring-4 ring-gray-900/10'></div>
+                                <input
+                                    onFocus={() => {
+                                        setPanelOpen(true)
+                                        setActiveField('pickup')
+                                    }}
+                                    value={pickup}
+                                    onChange={handlePickupChange}
+                                    className={`${locationInput} pr-12`}
+                                    type="text"
+                                    placeholder='Pickup location'
+                                    aria-label='Pickup location'
+                                    autoComplete='off'
+                                />
+                                <button
+                                    onClick={getCurrentLocation}
+                                    type='button'
+                                    title='Use my current location'
+                                    aria-label='Use my current location as pickup'
+                                    className='absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 rounded-xl flex items-center justify-center text-green-600 hover:bg-green-50 active:scale-90 transition-[background-color,transform] duration-150'
+                                >
+                                    <i className="ri-crosshair-2-fill text-lg"></i>
+                                </button>
+                            </div>
+
+                            <div className='relative'>
+                                <div className='absolute left-3.5 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-[3px] bg-blue-600 z-10 ring-4 ring-blue-600/10'></div>
+                                <input
+                                    onFocus={() => {
                                         setPanelOpen(true)
                                         setActiveField('destination')
                                     }}
-                                    className='flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-black hover:text-white text-gray-700 rounded-xl text-xs font-semibold whitespace-nowrap transition-all'
-                                >
-                                    <i className={`${chip.icon} text-xs`}></i>
-                                    {chip.label}
-                                </button>
-                            ))}
+                                    value={destination}
+                                    onChange={handleDestinationChange}
+                                    className={locationInput}
+                                    type="text"
+                                    placeholder='Drop location'
+                                    aria-label='Drop location'
+                                    autoComplete='off'
+                                />
+                            </div>
+                        </form>
+                    </div>
+
+                    {/* Search suggestions: open while a location field is in use */}
+                    <div className={`grid min-h-0 transition-[grid-template-rows] duration-500 ease-sheet ${panelOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+                        <div className='min-h-0 overflow-y-auto overscroll-contain px-2'>
+                            <LocationSearchPanel
+                                suggestions={activeField === 'pickup' ? pickupSuggestions : destinationSuggestions}
+                                setPanelOpen={setPanelOpen}
+                                setVehiclePanel={setVehiclePanel}
+                                setPickup={setPickup}
+                                setDestination={setDestination}
+                                activeField={activeField}
+                            />
                         </div>
-                    )}
+                    </div>
 
-                    <button
-                        onClick={findTrip}
-                        disabled={!pickup || !destination || isFindingFare}
-                        className={`mt-4 py-4 rounded-2xl w-full font-black text-base transition-all duration-200 flex items-center justify-center gap-2 shadow-lg ${
-                            pickup && destination && !isFindingFare
-                                ? 'bg-black text-white hover:bg-gray-800 active:scale-[0.98]'
-                                : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'
-                        }`}
-                    >
-                        {isFindingFare ? (
-                            <><div className='w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin'></div> Getting prices...</>
-                        ) : (
-                            <><i className="ri-truck-line font-bold"></i> See Vehicles & Prices</>
-                        )}
-                    </button>
-                </div>
+                    {/* Quick places + price button: shown while the search is closed */}
+                    <div className={`grid shrink-0 transition-[grid-template-rows] duration-500 ease-sheet ${panelOpen ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}>
+                        <div className='min-h-0 overflow-hidden'>
+                            <div className='px-5 pb-safe md:pb-5'>
+                                <div className='flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar pb-1'>
+                                    {QUICK_PLACES.map((chip) => (
+                                        <button
+                                            key={chip.label}
+                                            type='button'
+                                            onClick={() => {
+                                                setDestination(`${chip.label}, New Delhi`)
+                                                setPanelOpen(true)
+                                                setActiveField('destination')
+                                            }}
+                                            className='flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-gray-900 hover:text-white text-gray-700 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors duration-150'
+                                        >
+                                            <i className={`${chip.icon} text-xs`}></i>
+                                            {chip.label}
+                                        </button>
+                                    ))}
+                                </div>
 
-                {/* Search Suggestion drawer */}
-                <div ref={panelRef} className='pointer-events-auto bg-white h-0 overflow-y-auto'>
-                    <LocationSearchPanel
-                        suggestions={activeField === 'pickup' ? pickupSuggestions : destinationSuggestions}
-                        setPanelOpen={setPanelOpen}
-                        setVehiclePanel={setVehiclePanel}
-                        setPickup={setPickup}
-                        setDestination={setDestination}
-                        activeField={activeField}
-                    />
+                                <button
+                                    onClick={findTrip}
+                                    disabled={!pickup || !destination || isFindingFare}
+                                    className={`mt-4 py-4 rounded-2xl w-full font-bold text-base transition-[background-color,transform,box-shadow] duration-200 flex items-center justify-center gap-2 ${
+                                        pickup && destination && !isFindingFare
+                                            ? 'bg-gray-900 text-white hover:bg-black active:scale-[0.98] shadow-lg shadow-gray-900/20'
+                                            : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                    }`}
+                                >
+                                    {isFindingFare ? (
+                                        <><span className='w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin'></span> Getting prices...</>
+                                    ) : (
+                                        <><i className="ri-truck-line"></i> See Vehicles & Prices</>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             {/* Vehicle Selection Panel */}
-            <div ref={vehiclePanelRef} className='fixed inset-x-0 max-w-lg mx-auto w-full z-[100] bottom-0 translate-y-full bg-white rounded-t-3xl shadow-2xl px-4 py-8 pt-10'>
+            <BottomSheet open={vehiclePanel} onClose={() => setVehiclePanel(false)} side label='Choose a vehicle' className='px-4 pt-8 pb-safe'>
                 <VehiclePanel
                     selectVehicle={setVehicleType}
                     fare={fare}
                     setConfirmRidePanel={setConfirmRidePanel}
                     setVehiclePanel={setVehiclePanel}
                 />
-            </div>
+            </BottomSheet>
 
             {/* Confirm Ride Panel */}
-            <div ref={confirmRidePanelRef} className='fixed inset-x-0 max-w-lg mx-auto w-full z-[100] bottom-0 translate-y-full bg-white rounded-t-3xl shadow-2xl px-4 py-6 pt-10'>
+            <BottomSheet open={confirmRidePanel} onClose={() => setConfirmRidePanel(false)} side label='Goods and receiver' className='px-4 pt-8 pb-safe'>
                 <ConfirmRide
                     createRide={createRide}
                     pickup={pickup}
@@ -515,10 +535,10 @@ const Home = () => {
                     setCouponCode={setCouponCode}
                     promos={promos}
                 />
-            </div>
+            </BottomSheet>
 
-            {/* Looking For Driver Panel */}
-            <div ref={vehicleFoundRef} className={`fixed inset-x-0 max-w-lg mx-auto w-full z-[100] bottom-0 translate-y-full bg-white rounded-t-3xl shadow-2xl px-4 py-5 pt-8 max-h-[85vh] overflow-y-auto ${waitingForDriver ? 'hidden pointer-events-none' : ''}`}>
+            {/* Looking For Driver Panel: no close handle, cancelling is an explicit button */}
+            <BottomSheet open={vehicleFound && !waitingForDriver} side label='Finding a driver' className='px-4 pt-8 pb-safe max-h-[85vh] overflow-y-auto'>
                 <LookingForDriver
                     pickup={pickup}
                     destination={destination}
@@ -528,10 +548,15 @@ const Home = () => {
                     setVehicleFound={setVehicleFound}
                     onCancel={handleCancelRide}
                 />
-            </div>
+            </BottomSheet>
+
+            {/* Rate the driver of the last delivery */}
+            <BottomSheet open={Boolean(toRate) && !vehicleFound && !waitingForDriver} onClose={skipRating} side z='z-[102]' label='Rate your delivery' className='px-5 pt-8 pb-safe max-h-[90vh] overflow-y-auto'>
+                {toRate && <RateDriver key={toRate._id} ride={toRate} onRated={() => setToRate(null)} onSkip={skipRating} />}
+            </BottomSheet>
 
             {/* Waiting For Driver Panel */}
-            <div ref={waitingForDriverRef} className='fixed inset-x-0 max-w-lg mx-auto w-full z-[101] bottom-0 translate-y-full bg-white rounded-t-3xl shadow-2xl px-4 py-5 pt-8 max-h-[85vh] overflow-y-auto'>
+            <BottomSheet open={waitingForDriver} onClose={() => setWaitingForDriver(false)} side z='z-[101]' label='Driver on the way' className='px-4 pt-8 pb-safe max-h-[85vh] overflow-y-auto'>
                 <WaitingForDriver
                     ride={ride}
                     setVehicleFound={setVehicleFound}
@@ -539,7 +564,7 @@ const Home = () => {
                     waitingForDriver={waitingForDriver}
                     onCancel={handleCancelRide}
                 />
-            </div>
+            </BottomSheet>
         </div>
     )
 }

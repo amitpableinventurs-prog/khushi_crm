@@ -1,17 +1,16 @@
-import React, { useRef, useState, useEffect, useContext } from 'react'
+import React, { useState, useEffect, useContext } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import FinishRide from '../components/FinishRide'
-import { useGSAP } from '@gsap/react'
-import gsap from 'gsap'
 import LiveTracking from '../components/LiveTracking'
 import { SocketContext } from '../context/SocketContext'
+import BottomSheet from '../components/BottomSheet'
+import Brand from '../components/Brand'
 
 const CaptainRiding = () => {
     const [finishRidePanel, setFinishRidePanel] = useState(false)
     const [paymentReceived, setPaymentReceived] = useState(false)
     const [showPaymentAlert, setShowPaymentAlert] = useState(false)
     const [paymentMethod, setPaymentMethod] = useState('cash')
-    const finishRidePanelRef = useRef(null)
     const location = useLocation()
     const rideData = location.state?.ride
     const { socket } = useContext(SocketContext)
@@ -42,20 +41,12 @@ const CaptainRiding = () => {
         return () => socket.off('payment-received', handlePaymentReceived)
     }, [socket, rideData])
 
-    useGSAP(function () {
-        if (finishRidePanel) {
-            gsap.to(finishRidePanelRef.current, { transform: 'translateY(0)' })
-        } else {
-            gsap.to(finishRidePanelRef.current, { transform: 'translateY(100%)' })
-        }
-    }, [finishRidePanel])
-
     return (
         <div className='h-screen flex flex-col overflow-hidden'>
 
             {/* Payment Alert Toast Banner */}
             {showPaymentAlert && (
-                <div className='fixed top-4 left-4 right-4 z-[600]'>
+                <div className='fixed top-4 inset-x-4 z-[600] mx-auto max-w-lg animate-fade-up'>
                     <div className='bg-green-500 text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3'>
                         <div className='h-11 w-11 rounded-full bg-white/25 flex items-center justify-center flex-shrink-0 animate-bounce'>
                             <i className="ri-money-rupee-circle-fill text-xl"></i>
@@ -76,18 +67,18 @@ const CaptainRiding = () => {
 
             {/* Top — Map */}
             <div className='h-[75%] relative'>
-                <div className='fixed p-4 top-0 left-0 right-0 z-10 flex items-center justify-between'>
-                    <span className='text-xl font-black tracking-tight text-white drop-shadow-md'>Khushi<span className='text-yellow-300'> Transport</span></span>
-                    <Link to='/captain-home' className='h-10 w-10 bg-white shadow-lg flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors'>
-                        <i className="text-lg font-medium ri-home-5-line text-gray-700"></i>
+                <div className='fixed top-3 inset-x-3 z-10 flex items-center justify-between gap-3 pl-3 pr-2 py-2 bg-white/90 backdrop-blur-md rounded-2xl shadow-float border border-white/70'>
+                    <Brand to='/captain-home' tone='dark' size='sm' accent='text-yellow-500' />
+                    <Link to='/captain-home' aria-label='Driver home' title='Driver home' className='h-9 w-9 bg-gray-100 flex items-center justify-center rounded-xl hover:bg-gray-900 hover:text-white text-gray-700 transition-colors'>
+                        <i className="text-base ri-home-5-line"></i>
                     </Link>
                 </div>
-                <LiveTracking />
+                <LiveTracking from={rideData?.pickup} to={rideData?.destination} controlsClassName='top-[84px] right-3' />
             </div>
 
             {/* Bottom controls */}
             <div
-                className={`h-[25%] rounded-t-3xl shadow-[0_-10px_20px_rgba(0,0,0,0.1)] relative cursor-pointer flex flex-col justify-center px-6 transition-all hover:-translate-y-1 ${paymentReceived ? 'bg-green-400' : 'bg-yellow-400'}`}
+                className={`h-[25%] -mt-6 z-10 rounded-t-[28px] shadow-sheet relative cursor-pointer flex flex-col justify-center px-5 sm:px-8 pb-safe transition-colors duration-500 ${paymentReceived ? 'bg-green-400' : 'bg-yellow-400'}`}
                 onClick={() => setFinishRidePanel(true)}
             >
                 <h5 className='absolute top-2 left-1/2 -translate-x-1/2 w-12 h-1.5 bg-black/10 rounded-full'></h5>
@@ -116,17 +107,20 @@ const CaptainRiding = () => {
                                 <i className="ri-map-pin-user-fill"></i> Heading to destination
                             </p>
                         </div>
-                        <button className='bg-black text-white font-bold py-3 px-8 rounded-2xl shadow-xl shadow-black/20 hover:bg-gray-900 transition-colors flex items-center gap-2'>
-                            Complete Delivery <i className="ri-arrow-right-line"></i>
+                        <button className='bg-black text-white font-bold py-3 px-5 sm:px-8 rounded-2xl shadow-xl shadow-black/20 hover:bg-gray-900 active:scale-95 transition-[background-color,transform] flex items-center gap-2 whitespace-nowrap'>
+                            Complete <span className='hidden sm:inline'>Delivery</span> <i className="ri-arrow-right-line"></i>
                         </button>
                     </div>
                 )}
             </div>
 
             {/* Sliding Finish Ride Panel */}
-            <div
-                ref={finishRidePanelRef}
-                className='fixed w-full z-[500] bottom-0 translate-y-full bg-white rounded-t-3xl shadow-[0_-20px_25px_rgba(0,0,0,0.15)] px-3 py-6 pt-10'
+            <BottomSheet
+                open={finishRidePanel}
+                onClose={() => setFinishRidePanel(false)}
+                z='z-[500]'
+                label='Finish delivery'
+                className='px-4 pt-8 pb-safe max-h-[92vh] overflow-y-auto'
             >
                 <FinishRide
                     ride={rideData}
@@ -134,7 +128,7 @@ const CaptainRiding = () => {
                     paymentReceived={paymentReceived}
                     paymentMethod={paymentMethod}
                 />
-            </div>
+            </BottomSheet>
         </div>
     )
 }

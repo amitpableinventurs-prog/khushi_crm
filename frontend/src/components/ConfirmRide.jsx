@@ -33,12 +33,6 @@ const ConfirmRide = (props) => {
 
     return (
         <div>
-            <h5
-                className='p-1 text-center w-[93%] absolute top-0 cursor-pointer'
-                onClick={() => props.setConfirmRidePanel(false)}
-            >
-                <i className="text-3xl text-gray-300 ri-arrow-down-wide-line"></i>
-            </h5>
             <h3 className='text-2xl font-bold mb-3'>Goods & Receiver</h3>
 
             <div className='max-h-[70vh] overflow-y-auto pr-1 space-y-3'>

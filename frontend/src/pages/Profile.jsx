@@ -1,8 +1,10 @@
 import { vehicleLabel, formatCapacity } from '../vehicles'
 import React, { useContext, useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { UserDataContext } from '../context/UserContext'
 import { CaptainDataContext } from '../context/CapatainContext'
+import { api, apiError } from '../api'
+import { RatingBadge } from '../components/StarRating'
 
 const Profile = () => {
   const { user, setUser } = useContext(UserDataContext)
@@ -18,17 +20,32 @@ const Profile = () => {
   const [firstName, setFirstName] = useState(currentUser?.fullname?.firstname || '')
   const [lastName, setLastName] = useState(currentUser?.fullname?.lastname || '')
   const [email, setEmail] = useState(currentUser?.email || '')
+  const [phone, setPhone] = useState(currentUser?.phone || '')
   const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
-  const handleSave = (e) => {
+  // Saves to the server, then updates the app's copy of the account
+  const handleSave = async (e) => {
     e.preventDefault()
-    if (isCaptain) {
-      setCaptain(prev => ({ ...prev, fullname: { firstname: firstName, lastname: lastName }, email }))
-    } else {
-      setUser(prev => ({ ...prev, fullname: { firstname: firstName, lastname: lastName }, email }))
+    setSaving(true)
+    setSaveError('')
+    setSaved(false)
+    try {
+      const { data } = await api.patch(isCaptain ? '/captains/profile' : '/users/profile', {
+        fullname: { firstname: firstName.trim(), lastname: lastName.trim() },
+        email: email.trim(),
+        phone: phone.trim(),
+      })
+      if (isCaptain) setCaptain(prev => ({ ...prev, ...data.captain }))
+      else setUser(prev => ({ ...prev, ...data.user }))
+      setSaved(true)
+      setTimeout(() => setSaved(false), 3000)
+    } catch (err) {
+      setSaveError(apiError(err, 'Could not save your profile.'))
+    } finally {
+      setSaving(false)
     }
-    setSaved(true)
-    setTimeout(() => setSaved(false), 3000)
   }
 
   const initials = ((firstName?.[0] || '') + (lastName?.[0] || '')).toUpperCase() || (isCaptain ? 'C' : 'U')
@@ -63,10 +80,7 @@ const Profile = () => {
               {firstName} {lastName}
             </h2>
             <p className='text-sm text-gray-400 truncate'>{email}</p>
-            <div className='flex items-center gap-1 mt-1'>
-              <i className="ri-star-fill text-yellow-400 text-xs"></i>
-              <span className='text-xs text-gray-500 font-medium'>4.9 rating</span>
-            </div>
+            {isCaptain && <RatingBadge rating={captain?.rating} className='mt-1' />}
           </div>
         </div>
 
@@ -108,6 +122,20 @@ const Profile = () => {
               />
             </div>
 
+            <div>
+              <label className='block text-xs font-semibold text-gray-500 mb-1.5'>Phone</label>
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className='bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 w-full text-gray-900 focus:outline-none focus:border-black focus:bg-white transition-all text-sm placeholder:text-gray-300'
+                type='tel'
+                inputMode='tel'
+                placeholder='10-digit mobile'
+              />
+            </div>
+
+            {saveError && <p role='alert' className='text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5'>{saveError}</p>}
+
             {saved && (
               <div className='flex items-center gap-2 text-green-700 bg-green-50 border border-green-200 py-2.5 px-4 rounded-xl text-sm font-medium'>
                 <i className="ri-checkbox-circle-fill text-green-500"></i>
@@ -117,9 +145,10 @@ const Profile = () => {
 
             <button
               type='submit'
-              className='w-full bg-black text-white font-bold py-3.5 rounded-xl text-sm hover:bg-gray-800 active:scale-[0.98] transition-all flex items-center justify-center gap-2'
+              disabled={saving}
+              className='w-full bg-black text-white font-bold py-3.5 rounded-xl text-sm hover:bg-gray-800 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-60'
             >
-              <i className="ri-save-line"></i> Save Changes
+              <i className={saving ? 'ri-loader-4-line animate-spin' : 'ri-save-line'}></i> {saving ? 'Saving…' : 'Save Changes'}
             </button>
           </form>
         </div>
@@ -144,12 +173,25 @@ const Profile = () => {
           </div>
         )}
 
-        {/* Logout */}
+        {/* Orders / earnings */}
+        <Link
+          to={isCaptain ? '/captain-orders' : '/orders'}
+          className='bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center gap-3 hover:bg-gray-50 transition-colors'
+        >
+          <span className={`h-10 w-10 rounded-xl flex items-center justify-center ${isCaptain ? 'bg-yellow-50 text-yellow-600' : 'bg-blue-50 text-blue-600'}`}>
+            <i className={`${isCaptain ? 'ri-wallet-3-line' : 'ri-file-list-3-line'} text-lg`}></i>
+          </span>
+          <span className='flex-1'>
+            <span className='block text-sm font-bold text-gray-900'>{isCaptain ? 'Earnings & deliveries' : 'My orders'}</span>
+            <span className='block text-xs text-gray-500'>{isCaptain ? 'Weekly earnings, past deliveries and ratings' : 'Past deliveries, receipts and ratings'}</span>
+          </span>
+          <i className='ri-arrow-right-s-line text-xl text-gray-400'></i>
+        </Link>
+
+        {/* Logout: goes through the logout page so the server also ends the session */}
         <button
-          onClick={() => {
-            localStorage.removeItem('token')
-            navigate('/')
-          }}
+          onClick={() => navigate(isCaptain ? '/captain/logout' : '/user/logout')}
+
           className='w-full flex items-center justify-center gap-2 text-red-500 bg-red-50 border border-red-100 font-semibold py-3 rounded-xl text-sm hover:bg-red-100 transition-colors'
         >
           <i className="ri-logout-box-r-line"></i>

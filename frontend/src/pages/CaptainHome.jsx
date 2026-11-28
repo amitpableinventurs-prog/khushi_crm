@@ -1,9 +1,7 @@
-import React, { useRef, useState, useEffect, useContext } from 'react'
+import React, { useState, useEffect, useContext } from 'react'
 import { Link } from 'react-router-dom'
 import CaptainDetails from '../components/CaptainDetails'
 import RidePopUp from '../components/RidePopUp'
-import { useGSAP } from '@gsap/react'
-import gsap from 'gsap'
 import ConfirmRidePopUp from '../components/ConfirmRidePopUp'
 import { SocketContext } from '../context/SocketContext'
 import { CaptainDataContext } from '../context/CapatainContext'
@@ -11,13 +9,13 @@ import axios from 'axios'
 import LiveTracking from '../components/LiveTracking'
 import PushNotificationButton from '../components/PushNotificationButton'
 import CaptainKycStatus from '../components/CaptainKycStatus'
+import BottomSheet from '../components/BottomSheet'
+import Brand from '../components/Brand'
 
 const CaptainHome = () => {
     const [ridePopupPanel, setRidePopupPanel] = useState(false)
     const [confirmRidePopupPanel, setConfirmRidePopupPanel] = useState(false)
 
-    const ridePopupPanelRef = useRef(null)
-    const confirmRidePopupPanelRef = useRef(null)
     const [ride, setRide] = useState(null)
 
     const { socket } = useContext(SocketContext)
@@ -108,7 +106,19 @@ const CaptainHome = () => {
         }
     }, [captain, socket])
 
+    const [accepting, setAccepting] = useState(false)
+    const [notice, setNotice] = useState('')
+    useEffect(() => {
+        if (!notice) return
+        const timer = setTimeout(() => setNotice(''), 4500)
+        return () => clearTimeout(timer)
+    }, [notice])
+
+    // The OTP screen opens only once the server confirms this driver got the order;
+    // another driver may have taken it, or the customer cancelled, a moment earlier
     async function confirmRide() {
+        if (!ride?._id || accepting) return
+        setAccepting(true)
         try {
             await axios.post(`${import.meta.env.VITE_BASE_URL}/rides/confirm`, {
                 rideId: ride._id,
@@ -122,44 +132,35 @@ const CaptainHome = () => {
             setRidePopupPanel(false)
             setConfirmRidePopupPanel(true)
         } catch (err) {
-            console.error('Error confirming ride:', err)
+            setRidePopupPanel(false)
+            setRide(null)
+            setNotice(err.response?.data?.message || 'Could not accept this order. Please try again.')
+        } finally {
+            setAccepting(false)
         }
     }
 
-    useGSAP(function () {
-        if (ridePopupPanel) {
-            gsap.to(ridePopupPanelRef.current, {
-                transform: 'translateY(0)'
-            })
-        } else {
-            gsap.to(ridePopupPanelRef.current, {
-                transform: 'translateY(100%)'
-            })
-        }
-    }, [ridePopupPanel])
-
-    useGSAP(function () {
-        if (confirmRidePopupPanel) {
-            gsap.to(confirmRidePopupPanelRef.current, {
-                transform: 'translateY(0)'
-            })
-        } else {
-            gsap.to(confirmRidePopupPanelRef.current, {
-                transform: 'translateY(100%)'
-            })
-        }
-    }, [confirmRidePopupPanel])
-
     return (
         <div className='h-screen flex flex-col justify-between overflow-hidden relative bg-slate-100'>
+            {notice && (
+                <div role='alert' className='fixed top-20 inset-x-4 z-[600] mx-auto max-w-md animate-fade-up'>
+                    <div className='bg-gray-900 text-white rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3'>
+                        <i className='ri-information-line text-xl text-yellow-300'></i>
+                        <p className='text-sm flex-1'>{notice}</p>
+                        <button type='button' onClick={() => setNotice('')} aria-label='Dismiss' className='h-8 w-8 rounded-full hover:bg-white/10 flex items-center justify-center'>
+                            <i className='ri-close-line'></i>
+                        </button>
+                    </div>
+                </div>
+            )}
             {/* Modern Floating Captain Top Bar */}
-            <div className='fixed top-3 left-3 right-3 z-50 flex items-center justify-between px-4 py-2.5 bg-white/85 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-white/60 transition-all'>
-                <div className='flex items-center gap-3'>
-                    <span className='text-lg font-black tracking-tight text-gray-900'>Khushi<span className='text-blue-500'> Transport</span></span>
-                    <span className='h-4 w-px bg-gray-200'></span>
-                    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${captain?.kyc?.status === 'verified' ? 'bg-green-50 border-green-200' : 'bg-yellow-50 border-yellow-200'}`}>
+            <header className='fixed top-3 inset-x-3 z-50 flex items-center justify-between gap-3 pl-3 pr-2 py-2 bg-white/90 backdrop-blur-md rounded-2xl shadow-float border border-white/70'>
+                <div className='flex items-center gap-3 min-w-0'>
+                    <Brand to='/captain-home' tone='dark' size='sm' compact accent='text-blue-600' />
+                    <span className='hidden sm:block h-5 w-px bg-gray-200'></span>
+                    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border whitespace-nowrap ${captain?.kyc?.status === 'verified' ? 'bg-green-50 border-green-200' : 'bg-yellow-50 border-yellow-200'}`}>
                         <span className={`h-2 w-2 rounded-full ${captain?.kyc?.status === 'verified' ? 'bg-green-500 animate-pulse' : 'bg-yellow-500'}`}></span>
-                        <span className={`text-[11px] font-extrabold uppercase tracking-wider ${captain?.kyc?.status === 'verified' ? 'text-green-700' : 'text-yellow-700'}`}>
+                        <span className={`text-[11px] font-bold uppercase tracking-wider ${captain?.kyc?.status === 'verified' ? 'text-green-700' : 'text-yellow-700'}`}>
                             {captain?.kyc?.status === 'verified' ? 'Driver Online' : 'KYC ' + (captain?.kyc?.status || 'pending')}
                         </span>
                     </div>
@@ -167,62 +168,80 @@ const CaptainHome = () => {
 
                 <div className='flex items-center gap-2'>
                     {captain?.kyc?.status === 'verified' && <PushNotificationButton />}
+                    {captain?.kyc?.status === 'verified' && (
+                        <Link
+                            to='/captain-orders'
+                            className='h-9 w-9 sm:w-auto sm:px-3 bg-gray-100 hover:bg-gray-900 hover:text-white flex items-center justify-center gap-1.5 rounded-xl transition-colors duration-200 text-gray-700'
+                            title='Earnings & deliveries'
+                            aria-label='Earnings and deliveries'
+                        >
+                            <i className="ri-wallet-3-line text-sm"></i>
+                            <span className='hidden sm:inline text-xs font-semibold'>Earnings</span>
+                        </Link>
+                    )}
                     <Link
                         to='/captain-profile'
-                        className='h-9 w-9 bg-gray-100/80 hover:bg-black hover:text-white flex items-center justify-center rounded-xl transition-all duration-200 text-gray-700 shadow-sm'
-                        title='Profile Settings'
+                        className='h-9 w-9 bg-gray-100 hover:bg-gray-900 hover:text-white flex items-center justify-center rounded-xl transition-colors duration-200 text-gray-700'
+                        title='Profile'
+                        aria-label='Profile'
                     >
                         <i className="ri-user-settings-line text-sm"></i>
                     </Link>
                     <Link
                         to='/captain/logout'
-                        className='h-9 w-9 bg-red-50 hover:bg-red-500 hover:text-white flex items-center justify-center rounded-xl transition-all duration-200 text-red-600 shadow-sm'
+                        className='h-9 w-9 bg-red-50 hover:bg-red-500 hover:text-white flex items-center justify-center rounded-xl transition-colors duration-200 text-red-600'
                         title='Log out'
+                        aria-label='Log out'
                     >
                         <i className="ri-logout-box-r-line text-sm"></i>
                     </Link>
                 </div>
-            </div>
+            </header>
 
             {captain?.kyc?.status === 'verified' ? (
                 <>
-                    <div className='h-[60%] pt-16 relative'>
-                        <LiveTracking />
+                    <div className='absolute inset-0 bottom-[38%]'>
+                        <LiveTracking controlsClassName='top-[84px] right-3' />
                     </div>
-                    <div className='h-[40%] p-6 bg-white rounded-t-3xl shadow-[0_-10px_20px_rgba(0,0,0,0.08)] z-10 overflow-y-auto max-w-2xl mx-auto w-full'>
+                    <div className='absolute inset-x-0 bottom-0 h-[42%] z-10 mx-auto w-full max-w-2xl bg-white rounded-t-[28px] shadow-sheet overflow-y-auto overscroll-contain px-5 pt-3 pb-safe'>
+                        <div className='w-11 h-1.5 bg-gray-200 rounded-full mx-auto mb-4'></div>
                         <CaptainDetails />
                     </div>
                 </>
             ) : (
-                <main className='flex-1 overflow-y-auto bg-slate-950 px-4 pb-8 pt-4'>
+                <main className='flex-1 overflow-y-auto bg-slate-950 px-4 pb-8 pt-[84px]'>
                     <CaptainKycStatus />
                 </main>
             )}
 
             {/* Ride Request Panel */}
-            {captain?.kyc?.status === 'verified' && <div
-                ref={ridePopupPanelRef}
-                className='fixed inset-x-0 bottom-0 z-50 translate-y-full max-w-lg mx-auto w-full bg-white rounded-t-3xl shadow-2xl px-4 py-8 pt-10'
+            {captain?.kyc?.status === 'verified' && <BottomSheet
+                open={ridePopupPanel}
+                onClose={() => setRidePopupPanel(false)}
+                label='New delivery request'
+                className='px-4 pt-8 pb-safe max-h-[92vh] overflow-y-auto'
             >
                 <RidePopUp
                     ride={ride}
                     setRidePopupPanel={setRidePopupPanel}
                     setConfirmRidePopupPanel={setConfirmRidePopupPanel}
                     confirmRide={confirmRide}
+                    accepting={accepting}
                 />
-            </div>}
+            </BottomSheet>}
 
             {/* OTP Confirmation Panel */}
-            {captain?.kyc?.status === 'verified' && <div
-                ref={confirmRidePopupPanelRef}
-                className='fixed inset-x-0 bottom-0 z-50 translate-y-full max-w-lg mx-auto w-full bg-white rounded-t-3xl shadow-2xl px-4 py-6 pt-8 max-h-[92vh] overflow-y-auto'
+            {captain?.kyc?.status === 'verified' && <BottomSheet
+                open={confirmRidePopupPanel}
+                label='Load goods and start'
+                className='px-4 pt-8 pb-safe max-h-[92vh] overflow-y-auto'
             >
                 <ConfirmRidePopUp
                     ride={ride}
                     setConfirmRidePopupPanel={setConfirmRidePopupPanel}
                     setRidePopupPanel={setRidePopupPanel}
                 />
-            </div>}
+            </BottomSheet>}
         </div>
     )
 }

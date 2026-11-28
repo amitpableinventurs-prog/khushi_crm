@@ -202,6 +202,19 @@ const RideDetail = () => {
               </div>
             ) : <p className='text-sm text-[#898781]'>{ride.status === 'pending' ? 'No driver has accepted yet.' : 'No driver assigned.'}</p>}
           </Card>
+          {ride.status === 'completed' && ride.captain && (
+            <Card title="Customer's rating">
+              {ride.rating?.stars ? (
+                <div className='space-y-1.5 text-sm'>
+                  <p className='text-amber-300 text-lg leading-none' aria-label={`${ride.rating.stars} out of 5 stars`}>
+                    {[ 1, 2, 3, 4, 5 ].map(n => <i key={n} className={n <= ride.rating.stars ? 'ri-star-fill' : 'ri-star-line text-[#4a4a48]'}></i>)}
+                  </p>
+                  {ride.rating.comment && <p className='text-[#f0efec]'>“{ride.rating.comment}”</p>}
+                  <p className='text-xs text-[#898781]'>Rated {formatDateTime(ride.rating.ratedAt)}</p>
+                </div>
+              ) : <p className='text-sm text-[#898781]'>The customer hasn't rated this delivery.</p>}
+            </Card>
+          )}
         </div>
       </div>
 

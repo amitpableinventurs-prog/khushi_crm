@@ -1,16 +1,11 @@
 import React from 'react'
 import GoodsSummary from './GoodsSummary'
 import { vehicleLabel } from '../vehicles'
+import { RatingBadge } from './StarRating'
 
 const WaitingForDriver = (props) => {
     return (
         <div>
-            <h5
-                className='p-1 text-center w-[93%] absolute top-0 cursor-pointer'
-                onClick={() => props.setWaitingForDriver(false)}
-            >
-                <i className="text-3xl text-gray-300 ri-arrow-down-wide-line"></i>
-            </h5>
             <h3 className='text-xl font-bold mb-4'>Driver is on the way!</h3>
 
             {/* Driver Card */}
@@ -29,10 +24,7 @@ const WaitingForDriver = (props) => {
                             <p className='text-sm text-gray-500'>
                                 {vehicleLabel(props.ride?.captain?.vehicle?.vehicleType)} · {props.ride?.captain?.vehicle?.color || ''}
                             </p>
-                            <div className='flex items-center gap-1 text-yellow-500'>
-                                <i className="ri-star-fill text-xs"></i>
-                                <span className='text-xs font-medium text-gray-700'>4.9</span>
-                            </div>
+                            <RatingBadge rating={props.ride?.captain?.rating} />
                         </div>
                     </div>
                     <div className='text-right'>

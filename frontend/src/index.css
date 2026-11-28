@@ -2,17 +2,135 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Admin panel typography: Plus Jakarta Sans for text, Sora for headings */
-.admin-ui {
-  @apply font-admin antialiased;
+/* ── Base: one type system for the customer, driver, vendor and admin apps ── */
+@layer base {
+  html {
+    @apply font-sans antialiased;
+    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-black text-gray-900;
+    overscroll-behavior-y: none;
+  }
+
+  /* headings use Sora with slightly tighter tracking */
+  h1, h2, h3 {
+    @apply font-display;
+    letter-spacing: -0.02em;
+  }
+
+  /* prices, OTPs, plates and stats keep a steady width while they change */
+  h1, h2, h3, h4, h5, table, [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    @apply bg-blue-500/25;
+  }
+
+  /* visible focus for keyboard users only */
+  :focus-visible {
+    outline: 2px solid theme('colors.blue.500');
+    outline-offset: 2px;
+  }
+
+  button, a, [role='button'] {
+    touch-action: manipulation;
+  }
+
+  /* browser autofill keeps the dark login fields dark */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: currentColor;
+    transition: background-color 9999s ease-out 0s;
+  }
+
+  /* slim scrollbars inside panels and lists */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.4) transparent;
+  }
 }
 
-.admin-ui :is(h1, h2, h3) {
-  @apply font-display;
-  letter-spacing: -0.01em;
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* bottom padding that clears the iPhone home indicator */
+  .pb-safe {
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
 }
 
-/* keep numbers in tables and stat cards from shifting width */
+/* Admin panel keeps its own class for its dark theme helpers */
 .admin-ui :is(table, [data-numeric]) {
   font-variant-numeric: tabular-nums;
+}
+
+/* Each page fades in when the route changes. Opacity only: a transform here
+   would turn every position:fixed bar and sheet inside the page into an
+   absolutely positioned one. */
+.route-fade > * {
+  animation: fade-in .28s ease-out both;
+}
+
+/* Skeleton shimmer used while maps and lists load */
+.skeleton {
+  background: linear-gradient(90deg, rgb(226 232 240) 25%, rgb(241 245 249) 37%, rgb(226 232 240) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Printing a receipt prints only the receipt card */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area, .print-area * {
+    visibility: visible;
+  }
+  .print-modal {
+    background: none !important;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

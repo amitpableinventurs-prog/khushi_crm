@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { body, query } = require('express-validator');
+const { body, query, param } = require('express-validator');
 const rideController = require('../controllers/ride.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
 const { VEHICLE_TYPES, VEHICLE_BY_KEY, GOODS_TYPES, MAX_HELPERS } = require('../config/vehicles');
@@ -95,6 +95,39 @@ router.post('/cancel',
 router.get('/user-active-ride',
     authMiddleware.authUser,
     rideController.getUserActiveRide
+)
+
+// Customer's past orders (paginated) and the rating of a delivered order
+router.get('/history',
+    authMiddleware.authUser,
+    query('page').optional().isInt({ min: 1 }).withMessage('Invalid page'),
+    rideController.getUserHistory
+)
+
+router.get('/unrated',
+    authMiddleware.authUser,
+    rideController.getUnratedRide
+)
+
+router.post('/:id/rate',
+    authMiddleware.authUser,
+    param('id').isMongoId().withMessage('Invalid order id'),
+    body('stars').isInt({ min: 1, max: 5 }).withMessage('Choose 1 to 5 stars'),
+    body('comment').optional({ values: 'falsy' }).isString().isLength({ max: 300 }).withMessage('Comment is too long'),
+    rideController.rateRide
+)
+
+router.post('/:id/skip-rating',
+    authMiddleware.authUser,
+    param('id').isMongoId().withMessage('Invalid order id'),
+    rideController.skipRating
+)
+
+// Driver's deliveries and earnings (paginated)
+router.get('/captain-history',
+    authMiddleware.authCaptain,
+    query('page').optional().isInt({ min: 1 }).withMessage('Invalid page'),
+    rideController.getCaptainHistory
 )
 
 module.exports = router;

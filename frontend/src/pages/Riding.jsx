@@ -4,6 +4,16 @@ import { SocketContext } from '../context/SocketContext'
 import LiveTracking from '../components/LiveTracking'
 import axios from 'axios'
 import { goodsLine, vehicleLabel } from '../vehicles'
+import { RatingBadge } from '../components/StarRating'
+
+// Remembers on this device that the customer already paid for an order,
+// so a page refresh doesn't ask them to pay again
+const PAID_KEY = (rideId) => `khushi:paid:${rideId}`
+const savedPayment = (ride) => {
+    if (!ride?._id) return null
+    if (ride.paymentStatus === 'paid') return { method: ride.paymentMethod || 'online' }
+    try { return JSON.parse(localStorage.getItem(PAID_KEY(ride._id))) } catch { return null }
+}
 
 const Riding = () => {
     const location = useLocation()
@@ -14,13 +24,13 @@ const Riding = () => {
     const ride = currentRide
 
     // step: 'riding' | 'pay' | 'paid'
-    const [step, setStep] = useState('riding')
+    const [step, setStep] = useState(() => (savedPayment(location.state?.ride) ? 'paid' : 'riding'))
 
     // Payment options come from Admin > Integrations (Razorpay on/off, cash allowed)
     const [payConfig, setPayConfig] = useState({ online: false, allowCash: true })
     const [method, setMethod] = useState('cash')
-    const [paidMethod, setPaidMethod] = useState('cash')
-    const [paymentId, setPaymentId] = useState('')
+    const [paidMethod, setPaidMethod] = useState(() => savedPayment(location.state?.ride)?.method || 'cash')
+    const [paymentId, setPaymentId] = useState(() => savedPayment(location.state?.ride)?.paymentId || '')
     const [isPaying, setIsPaying] = useState(false)
     const [payError, setPayError] = useState('')
 
@@ -40,6 +50,12 @@ const Riding = () => {
             }).then(res => {
                 if (res.data && (res.data.status === 'ongoing' || res.data.status === 'accepted')) {
                     setCurrentRide(res.data)
+                    const saved = savedPayment(res.data)
+                    if (saved) {
+                        setPaidMethod(saved.method)
+                        setPaymentId(saved.paymentId || '')
+                        setStep('paid')
+                    }
                 } else {
                     navigate('/home')
                 }
@@ -54,6 +70,30 @@ const Riding = () => {
         return () => socket.off('ride-ended', handleRideEnded)
     }, [socket, navigate, currentRide])
 
+    // After paying, wait here until the driver finishes the delivery (the socket
+    // event can be missed if the connection dropped, so also check every few seconds)
+    useEffect(() => {
+        if (step !== 'paid' || !currentRide?._id) return
+        const timer = setInterval(() => {
+            axios.get(`${import.meta.env.VITE_BASE_URL}/rides/user-active-ride`, {
+                headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+            }).then(res => {
+                if (!res.data || res.data._id !== currentRide._id) {
+                    localStorage.removeItem(PAID_KEY(currentRide._id))
+                    navigate('/home')
+                }
+            }).catch(() => {})
+        }, 4000)
+        return () => clearInterval(timer)
+    }, [step, currentRide, navigate])
+
+    const markPaid = (paidWith, id = '') => {
+        localStorage.setItem(PAID_KEY(ride?._id), JSON.stringify({ method: paidWith, paymentId: id }))
+        setPaidMethod(paidWith)
+        setPaymentId(id)
+        setStep('paid')
+    }
+
     const handlePay = () => {
         if (method === 'online') {
             payOnline()
@@ -64,8 +104,7 @@ const Riding = () => {
             rideId: ride?._id,
             captainId: ride?.captain?._id
         })
-        setPaidMethod('cash')
-        setStep('paid')
+        markPaid('cash')
     }
 
     const loadCheckout = () => new Promise((resolve, reject) => {
@@ -98,9 +137,7 @@ const Riding = () => {
                 handler: async (response) => {
                     try {
                         await axios.post(`${import.meta.env.VITE_BASE_URL}/payments/verify`, { rideId: ride?._id, ...response }, { headers })
-                        setPaymentId(response.razorpay_payment_id)
-                        setPaidMethod('online')
-                        setStep('paid')
+                        markPaid('online', response.razorpay_payment_id)
                     } catch (err) {
                         setPayError(err.response?.data?.message || 'We could not confirm the payment. If money was deducted, it will be refunded.')
                     } finally {
@@ -119,15 +156,6 @@ const Riding = () => {
             setIsPaying(false)
         }
     }
-
-    useEffect(() => {
-        if (step === 'paid') {
-            const timer = setTimeout(() => {
-                navigate('/home')
-            }, 3500)
-            return () => clearTimeout(timer)
-        }
-    }, [step, navigate])
 
     // Step: paid confirmation screen
     if (step === 'paid') {
@@ -184,16 +212,16 @@ const Riding = () => {
                     </div>
                 </div>
 
-                <div className='w-full max-w-sm flex flex-col items-center gap-2'>
-                    <p className='text-xs text-gray-400 animate-pulse flex items-center gap-1.5'>
-                        <span className='h-2 w-2 rounded-full bg-green-500'></span>
-                        Redirecting to home in 3 seconds...
+                <div className='w-full max-w-sm flex flex-col items-center gap-3'>
+                    <p className='text-xs text-gray-500 flex items-center gap-2'>
+                        <span className='h-3.5 w-3.5 rounded-full border-2 border-green-200 border-t-green-500 animate-spin'></span>
+                        Waiting for the driver to finish the delivery…
                     </p>
                     <button
-                        onClick={() => navigate('/home')}
-                        className='w-full bg-black text-white font-bold py-3.5 rounded-2xl text-base hover:bg-gray-900 transition-colors shadow-lg active:scale-98'
+                        onClick={() => setStep('riding')}
+                        className='w-full bg-black text-white font-bold py-3.5 rounded-2xl text-base hover:bg-gray-900 transition-colors shadow-lg active:scale-98 flex items-center justify-center gap-2'
                     >
-                        Done — Return to Home
+                        <i className='ri-map-2-line'></i> Track on map
                     </button>
                 </div>
             </div>
@@ -304,18 +332,18 @@ const Riding = () => {
         <div className='h-screen flex flex-col overflow-hidden'>
             {/* Map */}
             <div className='flex-1 relative'>
-                <LiveTracking showRoute={true} />
+                <LiveTracking from={ride?.pickup} to={ride?.destination} controlsClassName='top-3 right-3' />
 
                 {/* Status badge */}
-                <div className='absolute top-4 left-1/2 -translate-x-1/2 bg-black/80 backdrop-blur text-white px-5 py-2 rounded-full flex items-center gap-2 text-sm font-medium z-10'>
+                <div className='absolute bottom-10 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white px-5 py-2 rounded-full flex items-center gap-2 text-sm font-semibold z-10 shadow-float whitespace-nowrap'>
                     <span className='h-2 w-2 rounded-full bg-green-400 animate-pulse'></span>
                     Delivery in progress
                 </div>
             </div>
 
             {/* Bottom info card */}
-            <div className='bg-white rounded-t-3xl shadow-[0_-10px_20px_rgba(0,0,0,0.1)] px-5 pt-5 pb-6'>
-                <div className='w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4'></div>
+            <div className='relative z-10 -mt-6 bg-white rounded-t-[28px] shadow-sheet px-5 pt-3 pb-safe w-full max-w-lg mx-auto animate-fade-up'>
+                <div className='w-11 h-1.5 bg-gray-200 rounded-full mx-auto mb-4'></div>
 
                 {/* Enjoy trip banner */}
                 <div className='bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-4 mb-4 flex items-center gap-3'>
@@ -337,10 +365,7 @@ const Riding = () => {
                         <div>
                             <h2 className='font-bold capitalize'>{ride?.captain?.fullname?.firstname}</h2>
                             <p className='text-xs text-gray-500'>{vehicleLabel(ride?.captain?.vehicle?.vehicleType)} · {ride?.captain?.vehicle?.color}</p>
-                            <div className='flex items-center gap-1 mt-0.5'>
-                                <i className="ri-star-fill text-yellow-400 text-xs"></i>
-                                <span className='text-xs text-gray-600 font-medium'>4.9</span>
-                            </div>
+                            <RatingBadge rating={ride?.captain?.rating} className='mt-0.5' />
                         </div>
                     </div>
                     <div className='text-right'>
@@ -358,13 +383,24 @@ const Riding = () => {
                     <p className='font-black text-lg text-gray-900'>₹{ride?.fare}</p>
                 </div>
 
-                <button
-                    onClick={() => setStep('pay')}
-                    className='w-full bg-green-500 hover:bg-green-600 active:scale-[0.98] text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-base transition-all'
-                >
-                    <i className="ri-money-rupee-circle-fill text-xl"></i>
-                    Pay ₹{ride?.fare}
-                </button>
+                {savedPayment(ride) ? (
+                    <button
+                        onClick={() => setStep('paid')}
+                        className='w-full bg-green-50 text-green-700 border border-green-200 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-base'
+                    >
+                        <i className="ri-checkbox-circle-fill text-xl"></i>
+                        Paid · waiting for the driver to finish
+                    </button>
+                ) : (
+                    <button
+                        onClick={() => setStep('pay')}
+                        className='w-full bg-green-500 hover:bg-green-600 active:scale-[0.98] text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-base transition-all'
+                    >
+                        <i className="ri-money-rupee-circle-fill text-xl"></i>
+                        Pay ₹{ride?.fare}
+                    </button>
+                )}
+
             </div>
         </div>
     )

@@ -3,6 +3,8 @@ const router = express.Router();
 const { body } = require("express-validator")
 const userController = require('../controllers/user.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
+const { profileRules, updateProfile } = require('../services/profile.service');
+const userModel = require('../models/user.model');
 
 
 router.post('/register', [
@@ -22,6 +24,7 @@ router.post('/login', [
 )
 
 router.get('/profile', authMiddleware.authUser, userController.getUserProfile)
+router.patch('/profile', authMiddleware.authUser, profileRules, updateProfile(userModel, 'user'))
 
 router.get('/logout', authMiddleware.authUser, userController.logoutUser)
 

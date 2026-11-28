@@ -18,7 +18,7 @@ const { vehicleLabel } = require('../config/vehicles');
 const { RIDE_STATUSES, ACTIVE_STATUSES, escapeRegex, getPagination, paginated } = adminService;
 
 const USER_FIELDS = 'fullname email phone isBlocked createdAt';
-const CAPTAIN_FIELDS = 'fullname email phone status isBlocked vehicle location createdAt kyc.status kyc.documentsSubmitted kyc.submittedAt kyc.reviewedAt kyc.reviewNote';
+const CAPTAIN_FIELDS = 'fullname email phone status isBlocked vehicle location createdAt kyc.status kyc.documentsSubmitted kyc.submittedAt kyc.reviewedAt kyc.reviewNote rating';
 
 const validate = (req, res) => {
     const errors = validationResult(req);

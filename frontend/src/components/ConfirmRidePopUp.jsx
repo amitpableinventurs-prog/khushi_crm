@@ -36,12 +36,6 @@ const ConfirmRidePopUp = (props) => {
 
     return (
         <div>
-            <h5
-                className='p-1 text-center w-[93%] absolute top-0 cursor-pointer'
-                onClick={() => props.setRidePopupPanel(false)}
-            >
-                <i className="text-3xl text-gray-300 ri-arrow-down-wide-line"></i>
-            </h5>
             <h3 className='text-2xl font-bold mb-4'>Load Goods & Start</h3>
 
             {/* Rider info */}
@@ -54,10 +48,7 @@ const ConfirmRidePopUp = (props) => {
                     />
                     <div>
                         <h2 className='text-base font-bold capitalize'>{props.ride?.user?.fullname?.firstname || 'Customer'} {props.ride?.user?.fullname?.lastname || ''}</h2>
-                        <div className='flex items-center gap-1 text-yellow-500'>
-                            <i className="ri-star-fill text-xs"></i>
-                            <span className='text-xs font-medium text-gray-700'>4.8 · Customer</span>
-                        </div>
+                        <p className='text-xs font-medium text-gray-600'>Customer</p>
                     </div>
                 </div>
                 <div className='text-right'>

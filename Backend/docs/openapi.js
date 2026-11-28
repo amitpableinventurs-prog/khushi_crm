@@ -57,6 +57,7 @@ const forgotBody = json(obj({ email: str({ format: 'email' }) }, [ 'email' ]));
 const resetBody = json(obj({ email: str({ format: 'email' }), otp: str({ minLength: 6, maxLength: 6, example: '123456' }), newPassword: str({ minLength: 6 }) }, [ 'email', 'otp', 'newPassword' ]));
 const tokenBody = json(obj({ token: str({ minLength: 20, maxLength: 4096, description: 'FCM device token' }) }, [ 'token' ]));
 const rideIdBody = json(obj({ rideId: mongoId }, [ 'rideId' ]));
+const profileBody = json(obj({ fullname, email: str({ format: 'email' }), phone }, [ 'fullname', 'email' ]));
 const blockBody = json(obj({ blocked: bool() }, [ 'blocked' ]));
 
 const vehicle = obj({
@@ -108,7 +109,10 @@ const paths = {
     // Customers
     '/users/register': { post: op('Users', 'Register a customer', { body: json(obj({ fullname, email: str({ format: 'email' }), password: str({ minLength: 6 }), phone }, [ 'fullname', 'email', 'password' ])), responses: { 201: ok('Created; returns { token, user }') } }) },
     '/users/login': { post: op('Users', 'Customer login', { body: loginBody(6), description: 'Returns { token, user }. Copy the token into Authorize → userAuth.' }) },
-    '/users/profile': { get: op('Users', 'Current customer profile', { auth: 'userAuth' }) },
+    '/users/profile': {
+        get: op('Users', 'Current customer profile', { auth: 'userAuth' }),
+        patch: op('Users', 'Update own name, email and phone', { auth: 'userAuth', body: profileBody, responses: { 409: { description: 'Email used by another account' } } }),
+    },
     '/users/logout': { get: op('Users', 'Log out (blacklists the token)', { auth: 'userAuth' }) },
     '/users/forgot-password': { post: op('Users', 'Email a password-reset OTP', { body: forgotBody }) },
     '/users/reset-password': { post: op('Users', 'Reset password with OTP', { body: resetBody }) },
@@ -126,7 +130,10 @@ const paths = {
         responses: { 201: ok('Created; returns { token, captain }') },
     }) },
     '/captains/login': { post: op('Captains', 'Driver login', { body: loginBody(6), description: 'Returns { token, captain }. Use the token for captainAuth.' }) },
-    '/captains/profile': { get: op('Captains', 'Current driver profile', { auth: 'captainAuth' }) },
+    '/captains/profile': {
+        get: op('Captains', 'Current driver profile (includes rating { average, count })', { auth: 'captainAuth' }),
+        patch: op('Captains', 'Update own name, email and phone', { auth: 'captainAuth', body: profileBody, responses: { 409: { description: 'Email used by another account' } } }),
+    },
     '/captains/kyc': { post: op('Captains', 'Submit or resubmit KYC documents', { auth: 'captainAuth',
         body: { required: true, content: { 'multipart/form-data': { schema: obj({ license: str({ format: 'binary' }), identity: str({ format: 'binary' }) }) } } },
     }) },
@@ -170,13 +177,21 @@ const paths = {
     }) },
     '/rides/offers': { get: op('Rides', 'Offers and coupons visible to customers', { auth: 'userAuth' }) },
     '/rides/get-fare': { get: op('Rides', 'Fare for every vehicle type', { auth: 'userAuth', params: [ q('pickup', str({ minLength: 3 }), { required: true }), q('destination', str({ minLength: 3 }), { required: true }) ] }) },
-    '/rides/confirm': { post: op('Rides', 'Driver accepts an order', { auth: 'captainAuth', body: rideIdBody, description: 'Driver KYC must be verified (403 otherwise).' }) },
+    '/rides/confirm': { post: op('Rides', 'Driver accepts an order', { auth: 'captainAuth', body: rideIdBody, description: 'Driver KYC must be verified (403 otherwise). Only a pending order can be accepted; the response never contains the OTP.', responses: { 409: { description: 'Already taken by another driver or cancelled' } } }) },
     '/rides/start-ride': { get: op('Rides', 'Driver starts the trip with the customer OTP', { auth: 'captainAuth', params: [ q('rideId', mongoId, { required: true }), q('otp', str({ minLength: 6, maxLength: 6 }), { required: true }) ] }) },
     '/rides/end-ride': { post: op('Rides', 'Driver completes the trip', { auth: 'captainAuth', body: rideIdBody }) },
     '/rides/captain-stats': { get: op('Rides', 'Driver earnings and trip stats', { auth: 'captainAuth' }) },
     '/rides/pending': { get: op('Rides', 'Open orders the driver can accept', { auth: 'captainAuth' }) },
     '/rides/cancel': { post: op('Rides', 'Customer cancels an order', { auth: 'userAuth', body: rideIdBody }) },
     '/rides/user-active-ride': { get: op('Rides', "Customer's current active order", { auth: 'userAuth' }) },
+    '/rides/history': { get: op('Rides', "Customer's past orders, newest first", { auth: 'userAuth', params: [ q('page', int({ minimum: 1 })) ], description: '10 per page. Returns { orders, page, pages, total, summary: { delivered, spent, saved } }.' }) },
+    '/rides/unrated': { get: op('Rides', 'Latest delivered order (last 3 days) not rated yet', { auth: 'userAuth', description: 'null when there is nothing to rate.' }) },
+    '/rides/{id}/rate': { post: op('Rides', 'Customer rates the driver of a delivered order', { auth: 'userAuth', params: [ idParam ],
+        body: json(obj({ stars: int({ minimum: 1, maximum: 5 }), comment: str({ maxLength: 300 }) }, [ 'stars' ])),
+        description: "Once per order, only after it is completed. Updates the driver's average rating.",
+        responses: { 404: { description: 'Not your order' }, 409: { description: 'Already rated' } } }) },
+    '/rides/{id}/skip-rating': { post: op('Rides', 'Stop asking to rate this order', { auth: 'userAuth', params: [ idParam ], responses: { 204: { description: 'Saved' } } }) },
+    '/rides/captain-history': { get: op('Rides', "Driver's deliveries and earnings", { auth: 'captainAuth', params: [ q('page', int({ minimum: 1 })) ], description: '10 per page. Returns { orders, page, pages, total, summary: { delivered, earned, commission }, week: [ { date, earned, count } x 7 ] }.' }) },
 
     // Payments
     '/payments/config': { get: op('Payments', 'Razorpay key and whether cash is allowed', { auth: 'userAuth' }) },

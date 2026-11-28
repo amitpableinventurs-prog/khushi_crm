@@ -131,6 +131,13 @@ const rideSchema = new mongoose.Schema({
     refundedAt: {
         type: Date,
     },
+    // Customer's rating of the driver, given once after the delivery is completed
+    rating: {
+        stars: { type: Number, min: 1, max: 5 },
+        comment: { type: String, trim: true, maxlength: 300 },
+        ratedAt: { type: Date },
+    },
+    ratingSkipped: { type: Boolean }, // customer chose "Not now" on the rating prompt
 }, { timestamps: true })
 
 module.exports = mongoose.model('ride', rideSchema);

@@ -10,6 +10,7 @@ const captainModel = require('../models/captain.model');
 const rideModel = require('../models/ride.model');
 const notificationLogModel = require('../models/notificationLog.model');
 const settingService = require('../services/setting.service');
+const { refreshCaptainRating } = require('../services/ride.service');
 const { VEHICLE_BY_KEY, GOODS_TYPES } = require('../config/vehicles');
 
 const DEMO_DOMAIN = 'demo.khushitransport.local';
@@ -29,6 +30,9 @@ const RIDERS = [
     [ 'Vikram', 'Singh' ], [ 'Ananya', 'Reddy' ], [ 'Karan', 'Mehta' ], [ 'Neha', 'Kapoor' ],
     [ 'Arjun', 'Nair' ], [ 'Pooja', 'Joshi' ], [ 'Rahul', 'Yadav' ], [ 'Kavya', 'Bansal' ],
 ];
+
+const RATING_PRAISE = [ 'On time and careful with the goods', 'Very polite driver', 'Helped with loading', 'Quick delivery' ];
+const RATING_COMPLAINTS = [ 'Came late to pickup', 'Asked for extra money', 'Goods were not handled carefully' ];
 
 const CAPTAINS = [
     [ 'Suresh', 'Kumar', 'mini_truck', 'White', 'DL 1L AB 1234' ],
@@ -127,6 +131,10 @@ async function main() {
             isBlocked: i === 6,
             status: i === 6 || i === 9 ? 'inactive' : 'active',
             vehicle: { color, plate, capacity: VEHICLE_BY_KEY[ vehicleType ].capacityKg, vehicleType },
+            // the first driver waits for KYC review so the admin KYC screen has a case; the rest can take orders
+            kyc: i === 0
+                ? { status: 'pending', documentsSubmitted: false, submittedAt: joined }
+                : { status: 'verified', documentsSubmitted: true, submittedAt: joined, reviewedAt: joined },
             location: { ltd: base[ 1 ] + between(-0.01, 0.01), lng: base[ 2 ] + between(-0.01, 0.01) },
             createdAt: joined,
             updatedAt: joined,
@@ -183,6 +191,15 @@ async function main() {
                 ride.orderId = `order_DEMO${ref}`;
                 ride.paymentID = `pay_DEMO${ref}`;
             }
+            // most customers rate the driver afterwards
+            if (rand() < 0.75) {
+                const stars = pick([ 5, 5, 5, 5, 4, 4, 4, 3, 5, 2 ]);
+                ride.rating = {
+                    stars,
+                    comment: rand() < 0.4 ? pick(stars >= 4 ? RATING_PRAISE : RATING_COMPLAINTS) : undefined,
+                    ratedAt: new Date(ride.completedAt.getTime() + between(5, 90) * 60 * 1000),
+                };
+            }
         }
         if (status === 'cancelled') {
             ride.cancelledBy = rand() < 0.7 ? 'user' : 'admin';
@@ -219,6 +236,7 @@ async function main() {
     }
 
     const rides = await rideModel.insertMany(rideDocs, { timestamps: false });
+    for (const captain of captains) await refreshCaptainRating(captain._id);
 
     const userById = new Map(users.map((u) => [ String(u._id), u ]));
     const captainById = new Map(captains.map((c) => [ String(c._id), c ]));

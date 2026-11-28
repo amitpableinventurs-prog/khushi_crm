@@ -163,11 +163,17 @@ const CaptainDetail = () => {
       />
       <SuccessBanner>{notice}</SuccessBanner>
 
-      <div className='grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4'>
+      <div className='grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4'>
         <StatTile label='Total earnings' value={formatMoney(stats.totalEarning)} hint={`${plural(stats.completedRides, "completed order")} · ${formatMoney(stats.totalCommission)} commission`} />
         <StatTile label="Today's earnings" value={formatMoney(stats.todayEarning)} hint={`${plural(stats.todayRides, "order")} today`} />
         <StatTile label='Average fare' value={formatMoney(stats.completedRides ? stats.totalFare / stats.completedRides : 0)} />
         <StatTile label='Cancelled orders' value={stats.cancelledRides} hint={`of ${stats.totalRides} assigned`} />
+        <StatTile
+          label='Customer rating'
+          icon='ri-star-fill'
+          value={data.rating?.count ? `★ ${Number(data.rating.average).toFixed(1)}` : 'No ratings'}
+          hint={data.rating?.count ? `from ${plural(data.rating.count, 'rating')}` : 'Customers rate after delivery'}
+        />
       </div>
 
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4'>

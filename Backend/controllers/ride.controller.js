@@ -97,12 +97,15 @@ module.exports.confirmRide = async (req, res) => {
     const { rideId } = req.body;
     try {
         const ride = await rideService.confirmRide({ rideId, captain: req.captain });
+        // the customer gets the OTP to hand over at pickup; the driver must not see it
         sendMessageToSocketId(ride.user.socketId, { event: 'ride-confirmed', data: ride });
         notificationService.notify('rider.ride_accepted', { rideId: ride._id });
-        return res.status(200).json(ride);
+        const forDriver = ride.toObject();
+        delete forDriver.otp;
+        return res.status(200).json(forDriver);
     } catch (err) {
-        console.log(err);
-        return res.status(500).json({ message: err.message });
+        if (!err.status) console.log(err);
+        return res.status(err.status || 500).json({ message: err.message });
     }
 };
 
@@ -133,9 +136,11 @@ module.exports.endRide = async (req, res) => {
         sendMessageToSocketId(ride.user.socketId, { event: 'ride-ended', data: ride });
         notificationService.notify('rider.ride_completed', { rideId: ride._id });
         notificationService.notify('captain.ride_completed', { rideId: ride._id });
-        return res.status(200).json(ride);
+        const forDriver = ride.toObject();
+        delete forDriver.otp;
+        return res.status(200).json(forDriver);
     } catch (err) {
-        return res.status(500).json({ message: err.message });
+        return res.status(err.status || 500).json({ message: err.message });
     }
 };
 
@@ -250,10 +255,74 @@ module.exports.cancelRide = async (req, res) => {
 
         return res.status(200).json({ message: 'Ride cancelled successfully' });
     } catch (err) {
-        console.error('cancelRide error:', err);
+        if (!err.status) console.error('cancelRide error:', err);
+        return res.status(err.status || 500).json({ message: err.message });
+    }
+};
+
+// Customer rates the driver after a completed delivery
+module.exports.rateRide = async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
+    try {
+        const result = await rideService.rateRide({
+            rideId: req.params.id, userId: req.user._id, stars: req.body.stars, comment: req.body.comment,
+        });
+        return res.status(200).json(result);
+    } catch (err) {
+        return res.status(err.status || 500).json({ message: err.message });
+    }
+};
+
+// Latest delivered order of the last 3 days that the customer hasn't rated yet
+module.exports.getUnratedRide = async (req, res) => {
+    try {
+        const ride = await rideModel.findOne({
+            user: req.user._id,
+            status: 'completed',
+            captain: { $exists: true },
+            'rating.stars': { $exists: false },
+            ratingSkipped: { $ne: true },
+            completedAt: { $gte: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) },
+        }).sort({ completedAt: -1 }).populate('captain', 'fullname vehicle rating');
+        return res.status(200).json(ride || null);
+    } catch (err) {
         return res.status(500).json({ message: err.message });
     }
 };
+
+// Customer chose "Not now" on the rating prompt; stop asking for this order
+module.exports.skipRating = async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
+    try {
+        await rideModel.updateOne({ _id: req.params.id, user: req.user._id }, { $set: { ratingSkipped: true } });
+        return res.status(204).end();
+    } catch (err) {
+        return res.status(500).json({ message: err.message });
+    }
+};
+
+module.exports.getUserHistory = async (req, res) => {
+    try {
+        return res.status(200).json(await rideService.userHistory({ userId: req.user._id, page: req.query.page }));
+    } catch (err) {
+        return res.status(500).json({ message: err.message });
+    }
+};
+
+module.exports.getCaptainHistory = async (req, res) => {
+    try {
+        return res.status(200).json(await rideService.captainHistory({ captainId: req.captain._id, page: req.query.page }));
+    } catch (err) {
+        return res.status(500).json({ message: err.message });
+    }
+};
+
 
 // Returns the current pending, accepted, or ongoing ride for the logged-in user (including OTP)
 module.exports.getUserActiveRide = async (req, res) => {

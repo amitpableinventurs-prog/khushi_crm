@@ -3,6 +3,7 @@ import React, { useContext, useEffect, useState } from 'react'
 import { CaptainDataContext } from '../context/CapatainContext'
 import { Link } from 'react-router-dom'
 import axios from 'axios'
+import { RatingBadge } from './StarRating'
 
 const CaptainDetails = () => {
     const { captain } = useContext(CaptainDataContext)
@@ -66,18 +67,20 @@ const CaptainDetails = () => {
     return (
         <div>
             {/* Captain details header (without profile image/icon) */}
-            <div className='flex items-center justify-between mb-4 px-1'>
+            <div className='flex items-center justify-between gap-3 mb-4 px-1'>
                 <div>
                     <h4 className='text-lg font-bold capitalize leading-tight text-gray-900'>
                         {captain?.fullname?.firstname} {captain?.fullname?.lastname}
                     </h4>
                     <div className='flex items-center gap-1.5 mt-1'>
-                        <i className="ri-star-fill text-yellow-400 text-xs"></i>
-                        <span className='text-xs text-gray-600 font-medium'>4.9 · Driver Partner</span>
+                        <RatingBadge rating={captain?.rating} />
                         <span className='text-gray-300 text-xs'>•</span>
                         <span className='text-xs text-green-600 font-semibold'>● Online</span>
                     </div>
                 </div>
+                <Link to='/captain-orders' className='shrink-0 inline-flex items-center gap-1 text-xs font-bold text-gray-900 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-xl transition-colors'>
+                    Earnings <i className='ri-arrow-right-s-line'></i>
+                </Link>
             </div>
 
             {/* Vehicle info */}

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react'
+import React, { Suspense, useContext, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import adminApi, { TOKEN_KEY } from './api'
 import { AdminDataContext } from './AdminProtectWrapper'
@@ -140,7 +140,11 @@ const AdminLayout = () => {
         </header>
 
         <main className='max-w-7xl mx-auto px-4 sm:px-6 py-6'>
-          <Outlet />
+          <Suspense fallback={<div role='status' className='flex justify-center py-24'><span className='h-8 w-8 rounded-full border-2 border-white/15 border-t-emerald-400 animate-spin'></span><span className='sr-only'>Loading…</span></div>}>
+            <div key={location.pathname} className='animate-fade-in'>
+              <Outlet />
+            </div>
+          </Suspense>
         </main>
       </div>
     </div>

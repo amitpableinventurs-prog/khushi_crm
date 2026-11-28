@@ -4,12 +4,6 @@ import GoodsSummary from './GoodsSummary'
 const RidePopUp = (props) => {
     return (
         <div>
-            <h5
-                className='p-1 text-center w-[93%] absolute top-0 cursor-pointer'
-                onClick={() => props.setRidePopupPanel(false)}
-            >
-                <i className="text-3xl text-gray-300 ri-arrow-down-wide-line"></i>
-            </h5>
 
             <div className='flex items-center gap-2 mb-4'>
                 <div className='h-2 w-2 bg-green-400 rounded-full animate-pulse'></div>
@@ -28,10 +22,7 @@ const RidePopUp = (props) => {
                         <h2 className='text-base font-bold capitalize'>
                             {props.ride?.user?.fullname?.firstname || 'Customer'} {props.ride?.user?.fullname?.lastname || ''}
                         </h2>
-                        <div className='flex items-center gap-1'>
-                            <i className="ri-star-fill text-yellow-500 text-xs"></i>
-                            <span className='text-xs text-gray-600'>4.8 · Customer</span>
-                        </div>
+                        <p className='text-xs text-gray-600'>Customer</p>
                     </div>
                 </div>
                 <div className='text-right'>
@@ -79,13 +70,13 @@ const RidePopUp = (props) => {
             <GoodsSummary ride={props.ride} className='mb-5 -mt-2' />
 
             <button
-                onClick={() => {
-                    props.setConfirmRidePopupPanel(true)
-                    props.confirmRide()
-                }}
-                className='bg-green-500 hover:bg-green-600 w-full text-white font-bold p-4 rounded-2xl flex items-center justify-center gap-2 transition-colors mb-2'
+                onClick={() => props.confirmRide()}
+                disabled={props.accepting}
+                className='bg-green-500 hover:bg-green-600 active:scale-[0.98] w-full text-white font-bold p-4 rounded-2xl flex items-center justify-center gap-2 transition-[background-color,transform] mb-2 disabled:opacity-70'
             >
-                <i className="ri-check-fill text-xl"></i> Accept Delivery
+                {props.accepting
+                    ? <><span className='h-5 w-5 rounded-full border-2 border-white/40 border-t-white animate-spin'></span> Accepting…</>
+                    : <><i className="ri-check-fill text-xl"></i> Accept Delivery</>}
             </button>
             <button
                 onClick={() => props.setRidePopupPanel(false)}

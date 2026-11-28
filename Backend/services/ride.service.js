@@ -3,8 +3,12 @@ const mapService = require('./maps.service');
 const settingService = require('./setting.service');
 const paymentService = require('./payment.service');
 const pricingService = require('./pricing.service');
+const captainModel = require('../models/captain.model');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
+
+// Error with an HTTP status, so controllers can answer 400/404/409 instead of 500
+const httpError = (message, status = 400) => Object.assign(new Error(message), { status });
 
 async function getFare(pickup, destination) {
 
@@ -109,23 +113,30 @@ module.exports.confirmRide = async ({
     rideId, captain
 }) => {
     if (!rideId) {
-        throw new Error('Ride id is required');
+        throw httpError('Ride id is required');
     }
 
-    await rideModel.findOneAndUpdate({
-        _id: rideId
+    // Atomic: only a still-pending order can be taken, so two drivers can't
+    // both accept it and a cancelled order can't come back to life
+    const accepted = await rideModel.findOneAndUpdate({
+        _id: rideId,
+        status: 'pending',
     }, {
         status: 'accepted',
         captain: captain._id
     })
 
+    if (!accepted) {
+        const exists = await rideModel.exists({ _id: rideId });
+        throw exists
+            ? httpError('This order was already taken by another driver or cancelled by the customer.', 409)
+            : httpError('Ride not found', 404);
+    }
+
+    // includes the OTP; the controller sends it to the customer only
     const ride = await rideModel.findOne({
         _id: rideId
     }).populate('user').populate('captain').select('+otp');
-
-    if (!ride) {
-        throw new Error('Ride not found');
-    }
 
     return ride;
 
@@ -168,7 +179,7 @@ module.exports.startRide = async ({ rideId, otp, captain }) => {
 
 module.exports.endRide = async ({ rideId, captain }) => {
     if (!rideId) {
-        throw new Error('Ride id is required')
+        throw httpError('Ride id is required')
     }
 
     const ride = await rideModel.findOne({
@@ -177,11 +188,11 @@ module.exports.endRide = async ({ rideId, captain }) => {
     }).populate('user').populate('captain').select('+otp')
 
     if (!ride) {
-        throw new Error('Ride not found')
+        throw httpError('Ride not found', 404)
     }
 
     if (ride.status !== 'ongoing') {
-        throw new Error('Ride not ongoing')
+        throw httpError('Ride not ongoing')
     }
 
     // Not paid online -> the captain finishing the ride confirms the cash was collected
@@ -189,7 +200,7 @@ module.exports.endRide = async ({ rideId, captain }) => {
     if (ride.paymentStatus !== 'paid') {
         const { allowCash, online } = await paymentService.getConfig()
         if (online && !allowCash) {
-            throw new Error('The rider has not paid online yet')
+            throw httpError('The rider has not paid online yet')
         }
         Object.assign(payment, { paymentMethod: 'cash', paymentStatus: 'paid', paidAt: new Date() })
     }
@@ -216,15 +227,142 @@ module.exports.cancelRide = async ({ rideId, userId }) => {
     }).populate('user').populate('captain');
 
     if (!ride) {
-        throw new Error('Ride not found or cannot be cancelled');
+        throw httpError('This order can no longer be cancelled.', 409);
     }
 
-    await rideModel.findOneAndUpdate(
-        { _id: rideId },
+    // status condition again so a driver starting the order at the same moment wins
+    const cancelled = await rideModel.findOneAndUpdate(
+        { _id: rideId, status: { $in: [ 'pending', 'accepted' ] } },
         { status: 'cancelled', cancelledBy: 'user' }
     );
+    if (!cancelled) {
+        throw httpError('This order can no longer be cancelled.', 409);
+    }
 
     return ride;
 };
+
+// Recomputes a driver's average from all rated orders
+async function refreshCaptainRating(captainId) {
+    const [ summary ] = await rideModel.aggregate([
+        { $match: { captain: captainId, 'rating.stars': { $gte: 1 } } },
+        { $group: { _id: null, average: { $avg: '$rating.stars' }, count: { $sum: 1 } } },
+    ]);
+    const rating = summary
+        ? { average: Math.round(summary.average * 10) / 10, count: summary.count }
+        : { average: 0, count: 0 };
+    await captainModel.updateOne({ _id: captainId }, { rating });
+    return rating;
+}
+
+module.exports.refreshCaptainRating = refreshCaptainRating;
+
+// Customer rates the driver of one of their completed orders, once
+module.exports.rateRide = async ({ rideId, userId, stars, comment }) => {
+    const ride = await rideModel.findOne({ _id: rideId, user: userId });
+    if (!ride) {
+        throw httpError('Order not found', 404);
+    }
+    if (ride.status !== 'completed' || !ride.captain) {
+        throw httpError('You can rate an order after it is delivered.');
+    }
+    if (ride.rating?.stars) {
+        throw httpError('You have already rated this order.', 409);
+    }
+
+    const updated = await rideModel.findOneAndUpdate(
+        { _id: rideId, 'rating.stars': { $exists: false } },
+        { rating: { stars: Number(stars), comment: comment?.trim() || undefined, ratedAt: new Date() } },
+        { new: true }
+    );
+    if (!updated) {
+        throw httpError('You have already rated this order.', 409);
+    }
+    const captainRating = await refreshCaptainRating(ride.captain);
+    return { rating: updated.rating, captainRating };
+};
+
+const HISTORY_PAGE_SIZE = 10;
+const pageOf = (page) => Math.max(1, Number(page) || 1);
+
+// A customer's past orders, newest first
+module.exports.userHistory = async ({ userId, page }) => {
+    const filter = { user: userId };
+    const current = pageOf(page);
+    const [ orders, total, completed ] = await Promise.all([
+        rideModel.find(filter)
+            .sort({ createdAt: -1 })
+            .skip((current - 1) * HISTORY_PAGE_SIZE)
+            .limit(HISTORY_PAGE_SIZE)
+            .populate('captain', 'fullname vehicle rating phone')
+            .select('-commission -commissionPercent -commissionRule -driverEarning -signature -orderId'),
+        rideModel.countDocuments(filter),
+        rideModel.aggregate([
+            { $match: { user: userId, status: 'completed' } },
+            { $group: { _id: null, count: { $sum: 1 }, spent: { $sum: '$fare' }, saved: { $sum: { $ifNull: [ '$discount', 0 ] } } } },
+        ]),
+    ]);
+    return {
+        orders,
+        page: current,
+        pages: Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE)),
+        total,
+        summary: { delivered: completed[ 0 ]?.count || 0, spent: completed[ 0 ]?.spent || 0, saved: completed[ 0 ]?.saved || 0 },
+    };
+};
+
+// A driver's deliveries and earnings, newest first
+module.exports.captainHistory = async ({ captainId, page }) => {
+    const filter = { captain: captainId, status: { $in: [ 'completed', 'cancelled' ] } };
+    const current = pageOf(page);
+    const weekStart = new Date();
+    weekStart.setHours(0, 0, 0, 0);
+    weekStart.setDate(weekStart.getDate() - 6);
+
+    const earningExpr = { $ifNull: [ '$driverEarning', '$fare' ] };
+    const [ orders, total, totals, week ] = await Promise.all([
+        rideModel.find(filter)
+            .sort({ createdAt: -1 })
+            .skip((current - 1) * HISTORY_PAGE_SIZE)
+            .limit(HISTORY_PAGE_SIZE)
+            .populate('user', 'fullname')
+            .select('-signature -orderId -receiverPhone'),
+        rideModel.countDocuments(filter),
+        rideModel.aggregate([
+            { $match: { captain: captainId, status: 'completed' } },
+            { $group: { _id: null, count: { $sum: 1 }, earned: { $sum: earningExpr }, commission: { $sum: { $ifNull: [ '$commission', 0 ] } } } },
+        ]),
+        rideModel.aggregate([
+            { $match: { captain: captainId, status: 'completed', completedAt: { $gte: weekStart } } },
+            { $group: {
+                _id: { $dateToString: { format: '%Y-%m-%d', date: '$completedAt', timezone: 'Asia/Kolkata' } },
+                earned: { $sum: earningExpr },
+                count: { $sum: 1 },
+            } },
+        ]),
+    ]);
+
+    // last 7 days, oldest first, including days without deliveries
+    const byDay = Object.fromEntries(week.map(d => [ d._id, d ]));
+    const days = Array.from({ length: 7 }, (_, i) => {
+        const date = new Date(weekStart.getTime() + i * 24 * 60 * 60 * 1000);
+        const key = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        return { date: key, earned: Math.round(byDay[ key ]?.earned || 0), count: byDay[ key ]?.count || 0 };
+    });
+
+    return {
+        orders,
+        page: current,
+        pages: Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE)),
+        total,
+        summary: {
+            delivered: totals[ 0 ]?.count || 0,
+            earned: Math.round(totals[ 0 ]?.earned || 0),
+            commission: Math.round(totals[ 0 ]?.commission || 0),
+        },
+        week: days,
+    };
+};
+
 
 

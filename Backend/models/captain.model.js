@@ -134,7 +134,13 @@ const captainSchema = new mongoose.Schema({
         lng: {
             type: Number,
         }
-    }
+    },
+
+    // Average of the stars customers gave after completed deliveries
+    rating: {
+        average: { type: Number, default: 0 },
+        count: { type: Number, default: 0 },
+    },
 }, { timestamps: true })
 
 

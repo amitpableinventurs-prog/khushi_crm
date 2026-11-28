@@ -1,48 +1,57 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
+import Brand from '../components/Brand'
+
+// Customer / Driver switch; shown in the header on desktop and above the headline on phones
+const ModeToggle = ({ mode, setMode, className = '' }) => (
+  <div className={`items-center bg-white/10 rounded-full p-1 border border-white/15 ${className}`} role='group' aria-label='Show the page for'>
+    <button
+      type='button'
+      onClick={() => setMode('user')}
+      aria-pressed={mode === 'user'}
+      className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-colors duration-300 ${mode === 'user' ? 'bg-white text-black shadow' : 'text-gray-400 hover:text-white'}`}
+    >
+      Customer
+    </button>
+    <button
+      type='button'
+      onClick={() => setMode('captain')}
+      aria-pressed={mode === 'captain'}
+      className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-colors duration-300 ${mode === 'captain' ? 'bg-yellow-400 text-black shadow' : 'text-gray-400 hover:text-white'}`}
+    >
+      Driver
+    </button>
+  </div>
+)
 
 const Start = () => {
   const [mode, setMode] = useState('user') // 'user' or 'captain'
 
   return (
-    <div className='min-h-screen bg-black text-white font-sans'>
+    <div className='min-h-screen bg-black text-white'>
 
       {/* ── HEADER ── */}
-      <header className='fixed top-0 left-0 right-0 z-50 px-6 py-4 flex items-center justify-between bg-black/80 backdrop-blur-md border-b border-white/10'>
-        <span className='text-2xl font-black tracking-tight text-white'>Khushi<span className='text-blue-400'> Transport</span></span>
-        <nav className='hidden md:flex items-center gap-6 text-sm text-gray-300'>
+      <header className='fixed top-0 left-0 right-0 z-50 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-black/70 backdrop-blur-md border-b border-white/10'>
+        <Brand accent={mode === 'captain' ? 'text-yellow-300' : 'text-blue-400'} />
+        <nav className='hidden lg:flex items-center gap-7 text-sm font-medium text-gray-300' aria-label='Sections'>
           <a href='#features' className='hover:text-white transition-colors'>Features</a>
           <a href='#safety' className='hover:text-white transition-colors'>Safety</a>
           <a href='#footer' className='hover:text-white transition-colors'>Company</a>
         </nav>
-        <div className='flex items-center gap-3'>
-          {/* Mode Toggle */}
-          <div className='flex items-center bg-white/10 rounded-full p-1 border border-white/20'>
-            <button
-              onClick={() => setMode('user')}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all duration-300 ${mode === 'user' ? 'bg-white text-black shadow' : 'text-gray-400 hover:text-white'}`}
-            >
-              Customer
-            </button>
-            <button
-              onClick={() => setMode('captain')}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all duration-300 ${mode === 'captain' ? 'bg-yellow-400 text-black shadow' : 'text-gray-400 hover:text-white'}`}
-            >
-              Driver
-            </button>
-          </div>
-          <Link to='/vendor-register' className='hidden sm:inline text-sm font-medium text-yellow-300 hover:text-yellow-200'>
+        <div className='flex items-center gap-2 sm:gap-3'>
+          <ModeToggle mode={mode} setMode={setMode} className='hidden md:flex' />
+          <Link to='/vendor-register' className='hidden xl:inline text-sm font-medium text-yellow-300 hover:text-yellow-200'>
             Fleet vendors
           </Link>
           <Link
             to={mode === 'user' ? '/login' : '/captain-login'}
-            className='text-sm font-medium hover:text-gray-300 transition-colors'
+            className='whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-gray-200 hover:text-white transition-colors'
           >
             Log in
           </Link>
           <Link
             to={mode === 'user' ? '/signup' : '/captain-signup'}
-            className={`px-4 py-2 rounded-full text-sm font-bold transition-all duration-300 hover:scale-105 ${mode === 'captain' ? 'bg-yellow-400 text-black hover:bg-yellow-300' : 'bg-white text-black hover:bg-gray-100'}`}
+            className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold transition-transform duration-200 hover:scale-[1.03] active:scale-95 ${mode === 'captain' ? 'bg-yellow-400 text-black hover:bg-yellow-300' : 'bg-white text-black hover:bg-gray-100'}`}
           >
             Sign up
           </Link>
@@ -50,31 +59,36 @@ const Start = () => {
       </header>
 
       {/* ── HERO ── */}
-      <section
-        className='relative h-screen flex flex-col items-center justify-center text-center px-6 overflow-hidden'
-        style={{
-          backgroundImage: 'url(https://images.unsplash.com/photo-1619059558110-c45be64b73ae?q=80&w=2574&auto=format&fit=crop)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
-      >
+      <section className='relative min-h-[100svh] flex flex-col items-center justify-center text-center px-5 sm:px-6 pt-24 pb-28 overflow-hidden bg-zinc-950'>
+        {/* Background photo, sized for the screen instead of a 2.5k original, faded in once loaded */}
+        <img
+          src='https://images.unsplash.com/photo-1619059558110-c45be64b73ae?q=70&w=1920&auto=format&fit=crop'
+          srcSet='https://images.unsplash.com/photo-1619059558110-c45be64b73ae?q=70&w=828&auto=format&fit=crop 828w, https://images.unsplash.com/photo-1619059558110-c45be64b73ae?q=70&w=1920&auto=format&fit=crop 1920w'
+          sizes='100vw'
+          alt=''
+          decoding='async'
+          className='absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-700'
+          onLoad={(e) => e.currentTarget.classList.replace('opacity-0', 'opacity-100')}
+        />
         {/* Overlay */}
-        <div className='absolute inset-0 bg-gradient-to-b from-black/70 via-black/50 to-black'></div>
+        <div className='absolute inset-0 bg-gradient-to-b from-black/75 via-black/55 to-black'></div>
+        <div className={`absolute -top-40 left-1/2 -translate-x-1/2 h-[480px] w-[480px] rounded-full blur-3xl transition-colors duration-700 ${mode === 'captain' ? 'bg-yellow-500/15' : 'bg-blue-600/20'}`}></div>
 
-        <div className='relative z-10 max-w-3xl mx-auto'>
+        <div key={mode} className='relative z-10 max-w-3xl mx-auto animate-fade-up'>
+          <ModeToggle mode={mode} setMode={setMode} className='inline-flex md:hidden mb-6' />
           {mode === 'user' ? (
             <>
               <div className='inline-flex items-center gap-2 bg-white/10 backdrop-blur border border-white/20 rounded-full px-4 py-2 mb-6 text-sm text-gray-300'>
                 <span className='h-2 w-2 bg-green-400 rounded-full animate-pulse'></span>
                 Available in your city
               </div>
-              <h1 className='text-5xl md:text-7xl font-black mb-6 leading-tight'>
+              <h1 className='text-[2.6rem] sm:text-6xl md:text-7xl font-extrabold mb-6 leading-[1.05]'>
                 Send anything,<br />
                 <span className='bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent'>
                   anywhere in the city.
                 </span>
               </h1>
-              <p className='text-lg md:text-xl text-gray-300 mb-10 max-w-xl mx-auto'>
+              <p className='text-base sm:text-lg md:text-xl text-gray-300 mb-10 max-w-xl mx-auto leading-relaxed'>
                 Book a 2 wheeler, tempo or truck in minutes. Khushi Transport moves
                 your goods with upfront prices, loading helpers and live tracking.
               </p>
@@ -99,13 +113,13 @@ const Start = () => {
                 <span className='h-2 w-2 bg-yellow-400 rounded-full animate-pulse'></span>
                 Earn on your schedule
               </div>
-              <h1 className='text-5xl md:text-7xl font-black mb-6 leading-tight'>
+              <h1 className='text-[2.6rem] sm:text-6xl md:text-7xl font-extrabold mb-6 leading-[1.05]'>
                 Attach your vehicle<br />
                 <span className='bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text text-transparent'>
                   and earn.
                 </span>
               </h1>
-              <p className='text-lg md:text-xl text-gray-300 mb-10 max-w-xl mx-auto'>
+              <p className='text-base sm:text-lg md:text-xl text-gray-300 mb-10 max-w-xl mx-auto leading-relaxed'>
                 Join as a driver partner with your 2 wheeler, tempo or truck.
                 Get delivery orders near you and earn on your own schedule.
               </p>
@@ -134,16 +148,16 @@ const Start = () => {
         </div>
 
         {/* Scroll hint */}
-        <div className='absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-gray-400 text-xs animate-bounce'>
+        <a href='#features' className='absolute bottom-8 left-1/2 -translate-x-1/2 hidden sm:flex flex-col items-center gap-2 text-gray-400 hover:text-white text-xs animate-bounce'>
           <span>Scroll to explore</span>
           <i className="ri-arrow-down-line text-lg"></i>
-        </div>
+        </a>
       </section>
 
       {/* ── FEATURES ── */}
       <section id='features' className='py-24 px-6 bg-black'>
         <div className='max-w-5xl mx-auto'>
-          <h2 className='text-3xl md:text-5xl font-black text-center mb-4'>
+          <h2 className='text-3xl md:text-5xl font-extrabold text-center mb-4'>
             Why choose <span className='text-blue-400'>Khushi Transport?</span>
           </h2>
           <p className='text-center text-gray-400 mb-16 max-w-xl mx-auto'>
@@ -191,7 +205,7 @@ const Start = () => {
         <div className='max-w-5xl mx-auto flex flex-col md:flex-row items-center gap-16'>
           <div className='flex-1'>
             <span className='text-green-400 text-sm font-semibold uppercase tracking-wider'>Safety first</span>
-            <h2 className='text-3xl md:text-5xl font-black mt-3 mb-6'>Your goods are in <span className='text-green-400'>safe hands</span></h2>
+            <h2 className='text-3xl md:text-5xl font-extrabold mt-3 mb-6'>Your goods are in <span className='text-green-400'>safe hands</span></h2>
             <p className='text-gray-400 mb-8 leading-relaxed'>
               Loading starts only after the driver enters your OTP, and you can follow the vehicle on the map until the goods reach the receiver.
             </p>
@@ -228,7 +242,7 @@ const Start = () => {
             { value: 'OTP', label: 'Verified pickup' },
           ].map((s, i) => (
             <div key={i}>
-              <div className='text-3xl md:text-4xl font-black text-white mb-2'>{s.value}</div>
+              <div className='font-display text-3xl md:text-4xl font-bold text-white mb-2'>{s.value}</div>
               <div className='text-sm text-gray-400'>{s.label}</div>
             </div>
           ))}
@@ -240,7 +254,8 @@ const Start = () => {
         <div className='max-w-5xl mx-auto'>
           <div className='flex flex-col md:flex-row justify-between gap-12 mb-12'>
             <div className='max-w-xs'>
-              <span className='text-2xl font-black tracking-tight text-white block mb-4'>Khushi<span className='text-blue-400'> Transport</span></span>
+              <Brand size='lg' className='mb-4' />
+
               <p className='text-gray-400 text-sm leading-relaxed'>
                 Reliable goods transport for homes, shops and businesses.
               </p>

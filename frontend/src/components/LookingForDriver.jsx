@@ -8,15 +8,6 @@ const LookingForDriver = (props) => {
 
     return (
         <div className='flex flex-col max-h-[82vh] overflow-y-auto pb-2'>
-            <h5
-                className='p-1 text-center w-[93%] absolute top-0 cursor-pointer'
-                onClick={() => {
-                    if (props.onCancel) props.onCancel()
-                    else props.setVehicleFound(false)
-                }}
-            >
-                <i className="text-3xl text-gray-300 ri-arrow-down-wide-line"></i>
-            </h5>
             <h3 className='text-xl font-bold mb-3 text-center'>Finding a Driver</h3>
 
             {/* Animated pulse / searching indicator */}

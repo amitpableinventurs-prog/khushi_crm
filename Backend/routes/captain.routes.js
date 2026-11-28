@@ -5,6 +5,8 @@ const { body } = require("express-validator")
 const authMiddleware = require('../middlewares/auth.middleware');
 const { VEHICLE_TYPES } = require('../config/vehicles');
 const kycUpload = require('../middlewares/kycUpload.middleware');
+const { profileRules, updateProfile } = require('../services/profile.service');
+const captainModel = require('../models/captain.model');
 
 
 router.post('/register', kycUpload, [
@@ -30,6 +32,7 @@ router.post('/login', [
 
 
 router.get('/profile', authMiddleware.authCaptain, captainController.getCaptainProfile)
+router.patch('/profile', authMiddleware.authCaptain, profileRules, updateProfile(captainModel, 'captain'))
 router.post('/kyc', authMiddleware.authCaptain, kycUpload, captainController.submitCaptainKyc)
 
 router.get('/logout', authMiddleware.authCaptain, captainController.logoutCaptain)

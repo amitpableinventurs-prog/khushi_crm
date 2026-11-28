@@ -54,7 +54,7 @@ const CaptainKycStatus = () => {
   }
 
   return (
-    <section className='max-w-xl mx-auto mt-20 rounded-3xl border border-yellow-500/30 bg-black/80 p-6 text-white shadow-2xl'>
+    <section className='max-w-xl mx-auto mt-2 rounded-3xl border border-yellow-500/30 bg-black/80 p-6 text-white shadow-2xl animate-fade-up'>
       <div className='flex h-12 w-12 items-center justify-center rounded-2xl bg-yellow-400/15 text-yellow-300'>
         <i className='ri-shield-user-line text-2xl'></i>
       </div>
