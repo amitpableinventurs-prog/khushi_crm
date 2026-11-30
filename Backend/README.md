@@ -445,15 +445,29 @@ Admins can review a driver at `GET /admin/captains/:id`, open documents at `GET 
 
 KYC document endpoints require an admin bearer token and do not cache document responses.
 
-## Vendor fleet registration
+## Fleet owners (vendors)
 
-- `POST /vendors/register`: register a vendor with `fullname`, `businessName`, `email`, `phone`, and an 8-character-minimum `password`.
-- `POST /vendors/login`: sign in and receive a vendor token.
-- `GET /vendors/profile`: retrieve the authenticated vendor and registered vehicles.
-- `POST /vendors/vehicles`: add a vehicle (`color`, `plate`, `capacity`, and `vehicleType`) using the vendor bearer token.
-- `GET /vendors/logout`: revoke the current vendor token.
+A fleet owner owns vehicles and has drivers working for them. In code the account is a `vendor`; the web panel is at `/vendor` (sign in at `/vendor-login`, register at `/vendor-register`).
 
-Vendor vehicle plates must be unique across registered vendor fleets.
+How a driver joins a fleet:
+
+- the owner creates the driver's login in the panel (`POST /vendors/drivers`) and gives them a fleet vehicle, or
+- a driver who already has an account enters the owner's **fleet code** (e.g. `KTAB12CD`) at signup or in the driver app under Profile → Fleet (`POST /captains/fleet`), or
+- an admin assigns the driver on the admin driver page (`PATCH /admin/captains/:id/vendor`).
+
+When a fleet driver accepts an order, the order gets the owner's id (`ride.vendor`). The owner's earnings, charts and order list come from those orders, so a driver who moves to another fleet doesn't take their past orders along. "Earnings" are the drivers' share after the platform commission (`driverEarning`). Owners see customers by first name only and never see OTPs, payment references, receiver phone numbers or KYC files.
+
+Owner API (fleet owner bearer token): `GET|PATCH /vendors/profile`, `PATCH /vendors/password`, `GET /vendors/dashboard?days=7|30|90`, `GET|POST /vendors/drivers`, `GET|DELETE /vendors/drivers/:id`, `PATCH /vendors/drivers/:id/vehicle`, `GET|POST /vendors/vehicles`, `PUT|DELETE /vendors/vehicles/:vehicleId`, `GET /vendors/orders`, `GET /vendors/orders/export` (CSV). Admin API: `GET /admin/vendors`, `GET|PATCH|DELETE /admin/vendors/:id`, `PATCH /admin/vendors/:id/block`. The full list with bodies is in Swagger at `/api-docs`.
+
+Vehicle plates must be unique across fleets. A vehicle with a driver can't be deleted, and a driver's vehicle can't change while they are on a delivery.
+
+## Waiting charge
+
+The first `waitingFreeMinutes` (default 60) after the driver enters the pickup OTP are free; every full minute after that until the driver finishes the delivery costs `waitingChargePerMin` (default ₹2). The charge is added to the fare when the delivery is finished and the commission is recalculated on the new total. If the customer already paid online, the driver collects the waiting charge in cash (`waitingChargeInCash`).
+
+Admins change both numbers in Admin → Fare settings. The option "Add the trip's drive time to the free time" (`waitingAddsDriveTime`, off by default) gives each order its estimated drive time on top of the free time, so only delays are charged. The rule is saved on each order when it is booked, so later changes don't affect orders already placed.
+
+Tests: `npm run test:e2e-owner` runs the fleet owner flow and the waiting charge against a running backend and removes everything it creates.
 
 
 ## `/rides/get-fare` Endpoint

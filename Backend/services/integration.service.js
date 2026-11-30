@@ -42,6 +42,12 @@ const DEFINITIONS = {
     },
     // Browser push via Firebase Cloud Messaging. The service-account JSON is used by the
     // server to send; the web* values are public and are given to browsers to subscribe.
+    // Aadhaar OTP e-KYC through a licensed provider; 'sandbox' is for testing only
+    aadhaar: {
+        provider: { type: 'string', default: 'sandbox' },
+        apiKey: { type: 'string', secret: true },
+        baseUrl: { type: 'string', default: '' },
+    },
     firebase: {
         enabled: { type: 'boolean', default: false },
         serviceAccountJson: { type: 'string', secret: true },

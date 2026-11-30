@@ -5,13 +5,14 @@ import { useFilters } from '../useFilters'
 import { formatDate, formatMoney, formatName, VEHICLE_LABELS, VEHICLES, formatCapacity } from '../format'
 import { Button, Card, ErrorBanner, Input, PageHeader, Pagination, PersonCell, Select, Spinner, StatusBadge, Table, Td } from '../ui'
 
-const DEFAULTS = { search: '', status: '', kycStatus: '', vehicleType: '', blocked: '' }
+const DEFAULTS = { search: '', status: '', kycStatus: '', vehicleType: '', blocked: '', vendor: '' }
 
 const Captains = () => {
   const navigate = useNavigate()
   const { filters, page, setFilter, setPage, reset } = useFilters(DEFAULTS)
   const [ search, setSearch ] = useState(filters.search)
   const { data, error, isLoading } = useAdminData('/captains', { ...filters, page })
+  const { data: vendors } = useAdminData('/vendors', { limit: 100 })
 
   useEffect(() => { setSearch(filters.search) }, [ filters.search ])
 
@@ -24,7 +25,7 @@ const Captains = () => {
 
       <form
         onSubmit={e => { e.preventDefault(); setFilter('search', search.trim()) }}
-        className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-3 items-end mb-4'
+        className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto] gap-3 items-end mb-4'
       >
         <Input label='Search' type='search' placeholder='Name, email, phone or number plate' value={search} onChange={e => setSearch(e.target.value)} />
         <Select label='Online status' value={filters.status} onChange={e => setFilter('status', e.target.value)} options={[
@@ -35,6 +36,10 @@ const Captains = () => {
         ]} />
         <Select label='Vehicle' value={filters.vehicleType} onChange={e => setFilter('vehicleType', e.target.value)} options={[
           { value: '', label: 'All vehicles' }, ...VEHICLES.map(v => ({ value: v.key, label: v.label })),
+        ]} />
+        <Select label='Fleet owner' value={filters.vendor} onChange={e => setFilter('vendor', e.target.value)} options={[
+          { value: '', label: 'All drivers' }, { value: 'any', label: 'In any fleet' }, { value: 'none', label: 'Independent' },
+          ...(vendors?.items || []).map(v => ({ value: v._id, label: v.businessName })),
         ]} />
         <Select label='Account' value={filters.blocked} onChange={e => setFilter('blocked', e.target.value)} options={[
           { value: '', label: 'All accounts' }, { value: 'false', label: 'Allowed' }, { value: 'true', label: 'Blocked' },
@@ -49,11 +54,11 @@ const Captains = () => {
         {!data ? <Spinner /> : (
           <>
             <Table
-              columns={[ 'Driver', 'Vehicle', 'Online', 'KYC', 'Completed orders', 'Earnings', 'Today', 'Joined' ]}
+              columns={[ 'Driver', 'Vehicle', 'Fleet owner', 'Online', 'KYC', 'Completed orders', 'Earnings', 'Today', 'Joined' ]}
               items={data.items}
               empty={hasFilters ? 'No drivers match these filters.' : 'No drivers registered yet.'}
               onRowClick={c => navigate(`/admin/captains/${c._id}`)}
-              minWidth={1000}
+              minWidth={1120}
               renderCells={c => (
                 <>
                   <Td><PersonCell name={formatName(c.fullname)} sub={c.email} /></Td>
@@ -61,6 +66,7 @@ const Captains = () => {
                     <p>{VEHICLE_LABELS[ c.vehicle?.vehicleType ]} · {formatCapacity(c.vehicle?.capacity)}</p>
                     <p className='text-xs text-[#898781]'>{c.vehicle?.plate} · {c.vehicle?.color}</p>
                   </Td>
+                  <Td>{c.vendor ? <PersonCell name={c.vendor.businessName} to={`/admin/fleet-owners/${c.vendor._id}`} /> : <span className='text-[#898781]'>Independent</span>}</Td>
                   <Td><StatusBadge status={c.isBlocked ? 'blocked' : c.status} /></Td>
                   <Td><StatusBadge status={c.kyc?.status || 'pending'} /></Td>
                   <Td className='tabular-nums'>{c.stats.completedRides}</Td>

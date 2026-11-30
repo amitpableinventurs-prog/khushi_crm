@@ -8,6 +8,7 @@ const emailService = require('./email.service');
 const twilioService = require('./twilio.service');
 const fcmService = require('./fcm.service');
 const { vehicleLabel } = require('../config/vehicles');
+const { translator } = require('../config/messages');
 
 // Ride notifications over email, SMS, WhatsApp and browser push.
 // Which channels fire for which event is set in Admin > Notifications.
@@ -93,16 +94,64 @@ const EVENTS = {
             email: { subject: 'Your delivery was cancelled', lines: [ `Hi ${name(ride.user)}, our support team cancelled your delivery.`, `Reason: ${ride.cancelReason || 'not given'}` ], rows: tripRows(ride) },
         }),
     },
+    'rider.payment_due': {
+        audience: 'rider',
+        label: 'Loading done: payment due',
+        description: 'Asks the customer to pay up to 80% of the fare from the wallet so the trip can start',
+        defaults: { email: false, sms: true, whatsapp: false, push: true },
+        build: ({ ride, brand }) => ({
+            title: `Loading done · pay ${money(ride.payment?.loading)}`,
+            text: `${brand}: Your goods are loaded. Pay ${money(ride.payment?.loading)} from your wallet so the driver can start the trip to ${short(ride.destination)}.`,
+            link: '/riding',
+            email: { subject: `Pay ${money(ride.payment?.loading)} to start your delivery`, lines: [ `Hi ${name(ride.user)}, your goods are loaded. Pay ${money(ride.payment?.loading)} from your wallet in the app so the driver can leave.` ], rows: tripRows(ride) },
+        }),
+    },
+    'rider.overtime_warning': {
+        audience: 'rider',
+        label: 'Free loading/unloading time almost over',
+        description: 'Sent when 10 minutes of free time are left',
+        defaults: { email: false, sms: true, whatsapp: false, push: true },
+        build: ({ ride, brand, extra }) => ({
+            title: `${extra?.minutesLeft || 10} min of free ${extra?.phase || 'loading'} time left`,
+            text: `${brand}: ${extra?.minutesLeft || 10} minutes of free ${extra?.phase || 'loading'} time are left. After that ${money(ride.overtimePerMinute)} per minute is charged.`,
+            link: '/riding',
+            email: { subject: `${extra?.minutesLeft || 10} minutes of free ${extra?.phase || 'loading'} time left`, lines: [ `After the free time, overtime of ${money(ride.overtimePerMinute)} per minute is added to your bill.` ], rows: tripRows(ride) },
+        }),
+    },
+    'rider.overtime_started': {
+        audience: 'rider',
+        label: 'Overtime started',
+        description: 'Sent when the free loading or unloading time is used up',
+        defaults: { email: false, sms: true, whatsapp: false, push: true },
+        build: ({ ride, brand, extra }) => ({
+            title: `${extra?.phase === 'unloading' ? 'Unloading' : 'Loading'} overtime started`,
+            text: `${brand}: The free ${extra?.phase || 'loading'} time is over. Overtime of ${money(ride.overtimePerMinute)} per minute is now added to your bill.`,
+            link: '/riding',
+            email: { subject: 'Overtime started', lines: [ `The free ${extra?.phase || 'loading'} time is over. ${money(ride.overtimePerMinute)} per minute is added to your bill until it is finished.` ], rows: tripRows(ride) },
+        }),
+    },
+    'rider.wallet_dues': {
+        audience: 'rider',
+        label: 'Unpaid dues after delivery',
+        description: 'The delivery payment took the wallet below zero',
+        defaults: { email: true, sms: true, whatsapp: false, push: true },
+        build: ({ ride, brand }) => ({
+            title: `Unpaid dues ${money(ride.payment?.unpaid)}`,
+            text: `${brand}: ${money(ride.payment?.unpaid)} for your delivery to ${short(ride.destination)} is unpaid. Add money to your wallet to clear it; you can book again once the balance is zero or more.`,
+            link: '/wallet',
+            email: { subject: `Unpaid dues of ${money(ride.payment?.unpaid)}`, lines: [ `Hi ${name(ride.user)}, ${money(ride.payment?.unpaid)} for this delivery is unpaid and shows as a negative wallet balance.`, 'Add money to your wallet to clear it. New bookings are possible once the balance is zero or more.' ], rows: tripRows(ride) },
+        }),
+    },
     'captain.new_ride_request': {
         audience: 'captain',
         label: 'New delivery request nearby',
         description: 'Sent to every available driver the request is offered to',
         defaults: { email: false, sms: false, whatsapp: false, push: true },
-        build: ({ ride, brand }) => ({
-            title: `New delivery request · ${money(ride.fare)}`,
-            text: `${brand}: New delivery ${money(ride.fare)} from ${short(ride.pickup)} to ${short(ride.destination)}. Open the app to accept.`,
+        build: ({ ride, brand, t }) => ({
+            title: t('notify.newRide.title', { amount: money(ride.fare) }),
+            text: `${brand}: ${t('notify.newRide.text', { amount: money(ride.fare), from: short(ride.pickup), to: short(ride.destination) })}`,
             link: '/captain-home',
-            email: { subject: `New delivery request · ${money(ride.fare)}`, lines: [ 'A new delivery is waiting for a driver. Open the app to accept it.' ], rows: tripRows(ride) },
+            email: { subject: t('notify.newRide.title', { amount: money(ride.fare) }), lines: [ t('notify.newRide.text', { amount: money(ride.fare), from: short(ride.pickup), to: short(ride.destination) }) ], rows: tripRows(ride) },
         }),
     },
     'captain.ride_cancelled_by_rider': {
@@ -110,11 +159,11 @@ const EVENTS = {
         label: 'Customer cancelled the delivery',
         description: 'Sent to the driver who accepted it',
         defaults: { email: false, sms: true, whatsapp: false, push: true },
-        build: ({ ride, brand }) => ({
-            title: 'Delivery cancelled by customer',
-            text: `${brand}: The customer cancelled the delivery from ${short(ride.pickup)}. You are free for new deliveries.`,
+        build: ({ ride, brand, t }) => ({
+            title: t('notify.cancelledByCustomer.title'),
+            text: `${brand}: ${t('notify.cancelledByCustomer.text', { from: short(ride.pickup) })}`,
             link: '/captain-home',
-            email: { subject: 'Delivery cancelled by customer', lines: [ 'The customer cancelled this delivery. You are free for new deliveries.' ], rows: tripRows(ride) },
+            email: { subject: t('notify.cancelledByCustomer.title'), lines: [ t('notify.cancelledByCustomer.text', { from: short(ride.pickup) }) ], rows: tripRows(ride) },
         }),
     },
     'captain.ride_cancelled_by_admin': {
@@ -122,23 +171,35 @@ const EVENTS = {
         label: 'Delivery cancelled by admin',
         description: 'Includes the reason the admin entered',
         defaults: { email: false, sms: true, whatsapp: false, push: true },
-        build: ({ ride, brand }) => ({
-            title: 'Delivery cancelled by admin',
-            text: `${brand}: The delivery from ${short(ride.pickup)} was cancelled by our support team. Reason: ${ride.cancelReason || 'not given'}.`,
+        build: ({ ride, brand, t }) => ({
+            title: t('notify.cancelledByAdmin.title'),
+            text: `${brand}: ${t('notify.cancelledByAdmin.text', { from: short(ride.pickup), reason: ride.cancelReason || '—' })}`,
             link: '/captain-home',
-            email: { subject: 'Delivery cancelled by admin', lines: [ `Reason: ${ride.cancelReason || 'not given'}` ], rows: tripRows(ride) },
+            email: { subject: t('notify.cancelledByAdmin.title'), lines: [ t('notify.cancelledByAdmin.text', { from: short(ride.pickup), reason: ride.cancelReason || '—' }) ], rows: tripRows(ride) },
         }),
     },
     'captain.payment_received': {
         audience: 'captain',
-        label: 'Customer paid online',
-        description: 'Confirms the online payment so the driver can finish the delivery',
+        label: 'Customer paid (you can start the trip)',
+        description: 'The customer paid 80% after loading, so the driver can leave pickup',
         defaults: { email: false, sms: false, whatsapp: false, push: true },
-        build: ({ ride, brand }) => ({
-            title: `Payment received · ${money(ride.fare)}`,
-            text: `${brand}: The customer paid ${money(ride.fare)} online. You can finish the delivery.`,
+        build: ({ ride, brand, t }) => ({
+            title: t('notify.paymentReceived.title', { amount: money(ride.payment?.loading || ride.fare) }),
+            text: `${brand}: ${t('notify.paymentReceived.text', { amount: money(ride.payment?.loading || ride.fare) })}`,
             link: '/captain-riding',
-            email: { subject: `Payment received · ${money(ride.fare)}`, lines: [ 'The customer paid online. You can finish the delivery.' ], rows: tripRows(ride) },
+            email: { subject: t('notify.paymentReceived.title', { amount: money(ride.payment?.loading || ride.fare) }), lines: [ t('notify.paymentReceived.text', { amount: money(ride.payment?.loading || ride.fare) }) ], rows: tripRows(ride) },
+        }),
+    },
+    'captain.milestone_reached': {
+        audience: 'captain',
+        label: 'Milestone reward credited',
+        description: 'Driver reached a distance milestone; the reward is in their wallet',
+        defaults: { email: false, sms: true, whatsapp: false, push: true },
+        build: ({ ride, brand, extra, t }) => ({
+            title: t('notify.milestone.title', { amount: money(extra?.reward) }),
+            text: `${brand}: ${t('notify.milestone.text', { km: (extra?.distanceKm || 0).toLocaleString('en-IN'), amount: money(extra?.reward) })}`,
+            link: '/captain-orders',
+            email: { subject: t('notify.milestone.title', { amount: money(extra?.reward) }), lines: [ t('notify.milestone.text', { km: (extra?.distanceKm || 0).toLocaleString('en-IN'), amount: money(extra?.reward) }) ], rows: [] },
         }),
     },
     'captain.ride_completed': {
@@ -146,11 +207,11 @@ const EVENTS = {
         label: 'Delivery completed (earnings)',
         description: 'What the driver earned for the delivery',
         defaults: { email: false, sms: false, whatsapp: false, push: true },
-        build: ({ ride, brand }) => ({
-            title: `Delivery completed · ${money(ride.fare)} earned`,
-            text: `${brand}: Delivery to ${short(ride.destination)} completed. You earned ${money(ride.fare)} (${ride.paymentMethod === 'online' ? 'paid online' : 'cash'}).`,
+        build: ({ ride, brand, t }) => ({
+            title: t('notify.completed.title', { amount: money(ride.driverEarning ?? ride.fare) }),
+            text: `${brand}: ${t('notify.completed.text', { place: short(ride.destination), amount: money(ride.driverEarning ?? ride.fare) })}`,
             link: '/captain-home',
-            email: { subject: `You earned ${money(ride.fare)}`, lines: [ 'Delivery completed. Great job!' ], rows: [ ...tripRows(ride), [ 'Payment', ride.paymentMethod === 'online' ? 'Online' : 'Cash' ] ] },
+            email: { subject: t('notify.completed.title', { amount: money(ride.driverEarning ?? ride.fare) }), lines: [ t('notify.completed.text', { place: short(ride.destination), amount: money(ride.driverEarning ?? ride.fare) }) ], rows: tripRows(ride) },
         }),
     },
 };
@@ -262,7 +323,7 @@ async function brandName() {
     return (await integrationService.get('smtp')).fromName || 'Khushi Transport';
 }
 
-async function dispatch(eventKey, { rideId, captainIds }) {
+async function dispatch(eventKey, { rideId, captainIds, extra }) {
     const event = EVENTS[ eventKey ];
     const rules = (await module.exports.getRules())[ eventKey ];
     const channels = CHANNELS.filter(ch => rules[ ch ]);
@@ -280,10 +341,12 @@ async function dispatch(eventKey, { rideId, captainIds }) {
     if (!recipients.length) return;
 
     const [ configs, brand ] = await Promise.all([ loadConfigs(), brandName() ]);
-    const message = { ...event.build({ ride, brand }), data: { event: eventKey, rideId: String(ride._id) } };
     const personModel = event.audience === 'rider' ? userModel : captainModel;
 
     await Promise.all(recipients.flatMap(person => channels.map(async channel => {
+        // drivers get their messages in the language they chose in the driver app
+        const t = translator(event.audience === 'captain' ? person.language : 'en');
+        const message = { ...event.build({ ride, brand, extra, t }), data: { event: eventKey, rideId: String(ride._id) } };
         let result;
         try {
             result = await deliver(channel, person, personModel, message, configs);

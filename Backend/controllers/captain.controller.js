@@ -2,15 +2,25 @@ const captainModel = require('../models/captain.model');
 const captainService = require('../services/captain.service');
 const blackListTokenModel = require('../models/blackListToken.model');
 const { validationResult } = require('express-validator');
+const { isValidDocument } = require('../middlewares/kycUpload.middleware');
+const vendorModel = require('../models/vendor.model');
+const vendorService = require('../services/vendor.service');
 
-const isValidDocument = (file) => {
-    if (!file) return false
-    const bytes = file.buffer
-    if (file.mimetype === 'application/pdf') return bytes.subarray(0, 5).toString() === '%PDF-'
-    if (file.mimetype === 'image/jpeg') return bytes[ 0 ] === 0xff && bytes[ 1 ] === 0xd8 && bytes[ 2 ] === 0xff
-    if (file.mimetype === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([ 137, 80, 78, 71, 13, 10, 26, 10 ]))
-    return false
-}
+
+const findFleetByCode = (code) => vendorModel.findOne({
+    fleetCode: String(code).trim().toUpperCase(),
+    isBlocked: { $ne: true },
+});
+
+// What a driver sees about the fleet owner they work for
+const fleetInfo = (vendor, captain) => vendor ? {
+    _id: vendor._id,
+    businessName: vendor.businessName,
+    ownerName: [ vendor.fullname?.firstname, vendor.fullname?.lastname ].filter(Boolean).join(' '),
+    phone: vendor.phone,
+    city: vendor.city,
+    joinedAt: captain.vendorJoinedAt,
+} : null;
 
 const publicCaptain = (captain) => {
     const result = captain.toObject()
@@ -26,7 +36,7 @@ module.exports.registerCaptain = async (req, res, next) => {
         return res.status(400).json({ errors: errors.array() });
     }
 
-    const { fullname, email, password, vehicle, phone } = req.body;
+    const { fullname, email, password, vehicle, phone, fleetCode } = req.body;
     const license = req.files?.license?.[ 0 ]
     const identity = req.files?.identity?.[ 0 ]
     if (!isValidDocument(license) || !isValidDocument(identity)) {
@@ -39,6 +49,13 @@ module.exports.registerCaptain = async (req, res, next) => {
 
     if (isCaptainAlreadyExist) {
         return res.status(400).json({ message: 'Captain already exist' });
+    }
+
+    // optional: joining a fleet owner's team with the code they shared
+    let fleet = null;
+    if (fleetCode?.trim()) {
+        fleet = await findFleetByCode(fleetCode);
+        if (!fleet) return res.status(400).json({ message: 'No fleet owner uses this fleet code. Check it with your fleet owner, or leave it empty.' });
     }
 
     const hashedPassword = await captainModel.hashPassword(password);
@@ -66,6 +83,7 @@ module.exports.registerCaptain = async (req, res, next) => {
 
     captain.status = 'inactive';
     await captain.save();
+    if (fleet) await vendorService.linkDriver(fleet, captain);
 
     const token = captain.generateAuthToken();
 
@@ -215,4 +233,46 @@ module.exports.resetPassword = async (req, res) => {
     await captain.save();
 
     return res.status(200).json({ message: 'Password reset successful. You can now log in.' });
+};
+
+// ---------- Fleet owner the driver works for ----------
+
+module.exports.getFleet = async (req, res) => {
+    const vendor = req.captain.vendor ? await vendorModel.findById(req.captain.vendor) : null;
+    return res.status(200).json({ fleet: fleetInfo(vendor, req.captain) });
+};
+
+module.exports.joinFleet = async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array(), message: errors.array()[ 0 ]?.msg });
+    }
+    if (req.captain.vendor) {
+        return res.status(409).json({ message: 'You already work for a fleet owner. Leave that fleet first.' });
+    }
+    const vendor = await findFleetByCode(req.body.fleetCode);
+    if (!vendor) return res.status(404).json({ message: 'No fleet owner uses this code. Check it with your fleet owner.' });
+
+    try {
+        await vendorService.linkDriver(vendor, req.captain);
+    } catch (err) {
+        return res.status(err.status || 500).json({ message: err.message });
+    }
+    return res.status(200).json({ fleet: fleetInfo(vendor, req.captain), message: `You joined ${vendor.businessName}.` });
+};
+
+module.exports.leaveFleet = async (req, res) => {
+    if (!req.captain.vendor) return res.status(200).json({ fleet: null });
+    await vendorService.unlinkDriver(req.captain);
+    return res.status(200).json({ fleet: null, message: 'You left the fleet. You now drive independently.' });
+};
+
+// Driver picked a language in the app; notifications and SMS follow it too
+module.exports.setLanguage = async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array(), message: errors.array()[ 0 ]?.msg });
+    }
+    await captainModel.updateOne({ _id: req.captain._id }, { language: req.body.language });
+    return res.status(200).json({ language: req.body.language });
 };

@@ -199,3 +199,47 @@ module.exports.listForCustomers = async () => {
         firstOrderOnly: p.firstOrderOnly,
     }));
 };
+
+// ---------- Fare split (platform, fleet owner, driver) ----------
+
+/**
+ * Splits what the customer pays: platform commission first, then the fleet owner's share
+ * (a % of the full fare, capped at what is left after the platform), the rest to the driver.
+ * Example: ₹1,000 with 20% platform and 20% owner -> 200 / 200 / 600.
+ */
+module.exports.splitFare = ({ fare, commissionPercent = 0, ownerPercent = 0 }) => {
+    const total = Math.round(Number(fare) || 0);
+    const platformPercent = Math.min(100, Math.max(0, Number(commissionPercent) || 0));
+    const ownerApplied = Math.min(100 - platformPercent, Math.max(0, Number(ownerPercent) || 0));
+    const commission = Math.round(total * platformPercent / 100);
+    const ownerCommission = Math.round(total * ownerApplied / 100);
+    return {
+        commission,
+        ownerCommissionPercent: ownerApplied,
+        ownerCommission,
+        driverEarning: total - commission - ownerCommission,
+    };
+};
+
+// ---------- Payment schedule by distance ----------
+
+/**
+ * When the customer pays: trips longer than `longTripKm` pay `advancePercent` at booking; by the time
+ * loading is complete `beforeDeparturePercent` (80%) must be paid; the rest is taken at delivery
+ * (plus any overtime, added later).
+ */
+module.exports.paymentPlan = (fare, distanceKm, rules) => {
+    const total = Math.round(Number(fare) || 0);
+    const longTrip = Number(distanceKm) > Number(rules.longTripKm);
+    const advance = longTrip ? Math.round(total * rules.advancePercent / 100) : 0;
+    const beforeDeparture = Math.max(advance, Math.round(total * rules.beforeDeparturePercent / 100));
+    return {
+        longTrip,
+        limitKm: rules.longTripKm,
+        advancePercent: longTrip ? rules.advancePercent : 0,
+        beforeDeparturePercent: rules.beforeDeparturePercent,
+        advance,
+        loading: beforeDeparture - advance,
+        delivery: total - beforeDeparture,
+    };
+};

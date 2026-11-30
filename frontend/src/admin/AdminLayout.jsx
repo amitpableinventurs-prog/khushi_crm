@@ -17,6 +17,7 @@ const MENU = [
     items: [
       { to: '/admin/rides', label: 'Orders', icon: 'ri-route-line' },
       { to: '/admin/captains', label: 'Drivers', icon: 'ri-steering-2-line' },
+      { to: '/admin/fleet-owners', label: 'Fleet owners', icon: 'ri-building-2-line' },
       { to: '/admin/riders', label: 'Customers', icon: 'ri-user-3-line' },
     ],
   },

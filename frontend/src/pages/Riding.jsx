@@ -5,6 +5,7 @@ import LiveTracking from '../components/LiveTracking'
 import axios from 'axios'
 import { goodsLine, vehicleLabel } from '../vehicles'
 import { RatingBadge } from '../components/StarRating'
+import WaitingMeter from '../components/WaitingMeter'
 
 // Remembers on this device that the customer already paid for an order,
 // so a page refresh doesn't ask them to pay again
@@ -271,6 +272,7 @@ const Riding = () => {
                                 <span>Total Fare</span>
                                 <span className='text-green-600 text-xl'>₹{ride?.fare}</span>
                             </div>
+                            <WaitingMeter ride={ride} />
                         </div>
                     </div>
 
@@ -382,6 +384,8 @@ const Riding = () => {
                     </div>
                     <p className='font-black text-lg text-gray-900'>₹{ride?.fare}</p>
                 </div>
+
+                <WaitingMeter ride={ride} className='mb-4' />
 
                 {savedPayment(ride) ? (
                     <button

@@ -33,42 +33,47 @@ export const errorMessage = (err, fallback = 'Something went wrong. Please try a
 export const cleanParams = (params) =>
   Object.fromEntries(Object.entries(params || {}).filter(([ , v ]) => v !== '' && v !== undefined && v !== null))
 
-// GET `path` with `params`; keeps the previous data while reloading so the page doesn't jump
-export function useAdminData(path, params, { refreshMs } = {}) {
-  const [ data, setData ] = useState(null)
-  const [ error, setError ] = useState('')
-  const [ isLoading, setIsLoading ] = useState(true)
-  const paramsKey = JSON.stringify(cleanParams(params))
-  const requestId = useRef(0)
+// Makes a `useData(path, params, { refreshMs })` hook for an axios client: GET `path` with `params`,
+// keeping the previous data while reloading so the page doesn't jump
+export function createDataHook(client) {
+  return function useData(path, params, { refreshMs } = {}) {
+    const [ data, setData ] = useState(null)
+    const [ error, setError ] = useState('')
+    const [ isLoading, setIsLoading ] = useState(true)
+    const paramsKey = JSON.stringify(cleanParams(params))
+    const requestId = useRef(0)
 
-  const reload = useCallback(async () => {
-    const id = ++requestId.current
-    setIsLoading(true)
-    try {
-      const response = await adminApi.get(path, { params: JSON.parse(paramsKey) })
-      if (id === requestId.current) {
-        setData(response.data)
-        setError('')
+    const reload = useCallback(async () => {
+      const id = ++requestId.current
+      setIsLoading(true)
+      try {
+        const response = await client.get(path, { params: JSON.parse(paramsKey) })
+        if (id === requestId.current) {
+          setData(response.data)
+          setError('')
+        }
+      } catch (err) {
+        if (id === requestId.current) setError(errorMessage(err, 'Could not load data. Please try again.'))
+      } finally {
+        if (id === requestId.current) setIsLoading(false)
       }
-    } catch (err) {
-      if (id === requestId.current) setError(errorMessage(err, 'Could not load data. Please try again.'))
-    } finally {
-      if (id === requestId.current) setIsLoading(false)
-    }
-  }, [ path, paramsKey ])
+    }, [ path, paramsKey ])
 
-  useEffect(() => {
-    reload()
-    if (!refreshMs) return
-    const timer = setInterval(reload, refreshMs)
-    return () => clearInterval(timer)
-  }, [ reload, refreshMs ])
+    useEffect(() => {
+      reload()
+      if (!refreshMs) return
+      const timer = setInterval(reload, refreshMs)
+      return () => clearInterval(timer)
+    }, [ reload, refreshMs ])
 
-  return { data, setData, error, isLoading, reload }
+    return { data, setData, error, isLoading, reload }
+  }
 }
 
-export async function downloadFile(path, params, filename) {
-  const response = await adminApi.get(path, { params: cleanParams(params), responseType: 'blob' })
+export const useAdminData = createDataHook(adminApi)
+
+export async function downloadFile(path, params, filename, client = adminApi) {
+  const response = await client.get(path, { params: cleanParams(params), responseType: 'blob' })
   const url = URL.createObjectURL(response.data)
   const link = document.createElement('a')
   link.href = url

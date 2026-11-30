@@ -1,12 +1,16 @@
 import React, { useState } from 'react'
 import axios from 'axios'
 import GoodsSummary from './GoodsSummary'
+import WaitingMeter, { useWaitingCharge } from './WaitingMeter'
 import { useNavigate } from 'react-router-dom'
 
 const FinishRide = ({ ride, setFinishRidePanel, paymentReceived, paymentMethod = 'cash' }) => {
     const navigate = useNavigate()
     const [error, setError] = useState('')
     const paidOnline = paymentReceived && paymentMethod === 'online'
+    // charged when the delivery is finished, so it is not in ride.fare yet
+    const waiting = useWaitingCharge(ride)
+    const waitingCharge = waiting && !waiting.done ? waiting.charge : 0
 
     async function endRide() {
         try {
@@ -51,6 +55,15 @@ const FinishRide = ({ ride, setFinishRidePanel, paymentReceived, paymentMethod =
                         <p className='text-xs text-yellow-600'>Ask the rider to pay ₹{ride?.fare} in the app (online or cash)</p>
                     </div>
                 </div>
+            )}
+
+            <WaitingMeter ride={ride} role='driver' className='mb-4' />
+            {waitingCharge > 0 && (
+                <p className='mb-4 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3'>
+                    {paidOnline
+                        ? `Collect the ₹${waitingCharge} waiting charge in cash — the online payment covered ₹${ride?.fare}.`
+                        : `Collect ₹${(ride?.fare || 0) + waitingCharge} in total: fare ₹${ride?.fare} + waiting ₹${waitingCharge}.`}
+                </p>
             )}
 
             {/* Rider info */}

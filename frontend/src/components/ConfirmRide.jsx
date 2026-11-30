@@ -191,6 +191,15 @@ const ConfirmRide = (props) => {
                     </div>
                 </div>
 
+                {Number(props.fare?.waitingChargePerMin) > 0 && (
+                    <p className='flex items-start gap-2 text-xs text-gray-500 px-1'>
+                        <i className='ri-timer-line text-sm'></i>
+                        <span>
+                            {props.fare.waitingFreeMinutes} min free after the pickup OTP{props.fare.waitingAddsDriveTime ? ' plus the drive time' : ''}, then ₹{props.fare.waitingChargePerMin}/min waiting charge, added at delivery.
+                        </span>
+                    </p>
+                )}
+
                 {props.error && <p className='text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl p-3'>{props.error}</p>}
 
                 <button

@@ -4,8 +4,8 @@ import adminApi, { errorMessage } from './api'
 import { Button, ErrorBanner, Modal } from './ui'
 
 /**
- * Block/unblock and delete for a rider or captain.
- * `kind` is 'captains' or 'users' (the API path), `noun` is shown to the admin.
+ * Block/unblock and delete for a rider, captain or fleet owner.
+ * `kind` is 'captains', 'users' or 'vendors' (the API path), `noun` is shown to the admin.
  */
 const AccountActions = ({ kind, noun, person, onChange, listPath }) => {
   const navigate = useNavigate()
@@ -37,13 +37,17 @@ const AccountActions = ({ kind, noun, person, onChange, listPath }) => {
       title: `Block this ${noun.toLowerCase()}?`,
       body: kind === 'captains'
         ? 'They will be signed out, set offline, stop receiving order requests and won’t be able to log in until you unblock them.'
-        : 'They will be signed out and won’t be able to log in or place orders until you unblock them.',
+        : kind === 'vendors'
+          ? 'They won’t be able to sign in to the fleet owner panel until you unblock them. Their drivers keep working.'
+          : 'They will be signed out and won’t be able to log in or place orders until you unblock them.',
       action: 'Block',
     },
     unblock: { title: `Unblock this ${noun.toLowerCase()}?`, body: 'They will be able to log in again.', action: 'Unblock' },
     delete: {
       title: `Delete this ${noun.toLowerCase()}?`,
-      body: 'The account is removed permanently. Their past orders stay in order history. This can’t be undone.',
+      body: kind === 'vendors'
+        ? 'The fleet owner account is removed permanently. Their drivers keep their accounts and become independent drivers. Past orders stay in order history. This can’t be undone.'
+        : 'The account is removed permanently. Their past orders stay in order history. This can’t be undone.',
       action: 'Delete permanently',
     },
   }[ confirm ]

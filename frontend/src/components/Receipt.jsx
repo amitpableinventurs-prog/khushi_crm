@@ -22,7 +22,9 @@ const Receipt = ({ ride, customer, onClose }) => {
   if (!ride) return null
   const helperCharge = ride.helperCharge || 0
   const discount = ride.discount || 0
-  const subtotal = ride.fareBeforeDiscount || (ride.fare + discount)
+  const waitingCharge = ride.waitingCharge || 0
+  // booking subtotal; the waiting charge is added at delivery on top of it
+  const subtotal = ride.fareBeforeDiscount || (ride.fare + discount - waitingCharge)
   const vehicleFare = subtotal - helperCharge
   const paid = ride.paymentStatus === 'paid' || ride.paymentStatus === 'refunded'
 
@@ -84,6 +86,7 @@ const Receipt = ({ ride, customer, onClose }) => {
             <Row label={`${vehicleLabel(ride.vehicleType)} fare`} value={formatMoney(vehicleFare)} />
             {helperCharge > 0 && <Row label={`Loading helpers × ${ride.helpers}`} value={formatMoney(helperCharge)} />}
             {discount > 0 && <Row label={ride.couponCode ? `Coupon ${ride.couponCode}` : (ride.promoTitle || 'Offer')} value={`− ${formatMoney(discount)}`} className='!text-green-700' />}
+            {waitingCharge > 0 && <Row label={`Waiting charge (${ride.waitingMinutes} min × ₹${ride.waitingRatePerMin ?? 2})`} value={formatMoney(waitingCharge)} />}
             <Row label='Total' value={formatMoney(ride.fare)} strong className='mt-2 pt-3 border-t border-gray-200' />
             <div className='mt-3 flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2.5 text-xs'>
               <span className='font-semibold text-gray-600'>

@@ -5,6 +5,7 @@ import { UserDataContext } from '../context/UserContext'
 import { CaptainDataContext } from '../context/CapatainContext'
 import { api, apiError } from '../api'
 import { RatingBadge } from '../components/StarRating'
+import CaptainFleetCard from '../components/CaptainFleetCard'
 
 const Profile = () => {
   const { user, setUser } = useContext(UserDataContext)
@@ -172,6 +173,9 @@ const Profile = () => {
             </div>
           </div>
         )}
+
+        {/* Fleet owner the driver works for */}
+        {isCaptain && <CaptainFleetCard />}
 
         {/* Orders / earnings */}
         <Link

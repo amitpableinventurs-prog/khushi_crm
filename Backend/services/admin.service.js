@@ -23,6 +23,10 @@ const toDayKey = (date) => new Date(date).toLocaleDateString('en-CA', { timeZone
 module.exports.RIDE_STATUSES = RIDE_STATUSES;
 module.exports.ACTIVE_STATUSES = ACTIVE_STATUSES;
 module.exports.toDayKey = toDayKey;
+module.exports.TZ = TZ;
+module.exports.DAY_MS = DAY_MS;
+// aggregation expressions shared with the fleet-owner reports
+module.exports.expr = { completedDate, driverEarning, commission };
 
 // 'YYYY-MM-DD' strings (inclusive) -> Date range; defaults to the last `fallbackDays` days
 module.exports.parseRange = (from, to, fallbackDays = 30) => {
@@ -48,13 +52,14 @@ module.exports.paginated = (items, total, { page, limit }) => ({
     pages: Math.max(1, Math.ceil(total / limit)),
 });
 
-// Per-person ride stats, keyed by id; `field` is 'captain' or 'user'
-module.exports.getRideStatsFor = async (field, ids) => {
+// Per-person ride stats, keyed by id; `field` is 'captain', 'user' or 'vendor'.
+// `extraMatch` narrows the rides, e.g. { vendor } for a driver's orders within one fleet.
+module.exports.getRideStatsFor = async (field, ids, extraMatch = {}) => {
     if (!ids.length) return {};
 
     const todayStart = module.exports.startOfToday();
     const stats = await rideModel.aggregate([
-        { $match: { [ field ]: { $in: ids.map(id => new mongoose.Types.ObjectId(String(id))) } } },
+        { $match: { ...extraMatch, [ field ]: { $in: ids.map(id => new mongoose.Types.ObjectId(String(id))) } } },
         {
             $group: {
                 _id: `$${field}`,

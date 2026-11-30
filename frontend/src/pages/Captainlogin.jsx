@@ -98,7 +98,7 @@ const Captainlogin = () => {
               <Link to='/captain-signup' className='text-yellow-400 font-semibold hover:underline'>Register as Captain</Link>
             </p>
             <p className='text-gray-400'>
-              Managing a fleet? <Link to='/vendor-login' className='text-yellow-400 font-semibold hover:underline'>Vendor sign in</Link>
+              Own a fleet? <Link to='/vendor-login' className='text-yellow-400 font-semibold hover:underline'>Fleet owner sign in</Link>
             </p>
             <div className='border-t border-white/10 pt-4'>
               <Link

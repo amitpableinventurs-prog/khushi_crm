@@ -5,6 +5,7 @@ const userController = require('../controllers/user.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
 const { profileRules, updateProfile } = require('../services/profile.service');
 const userModel = require('../models/user.model');
+const walletController = require('../controllers/wallet.controller');
 
 
 router.post('/register', [
@@ -27,6 +28,20 @@ router.get('/profile', authMiddleware.authUser, userController.getUserProfile)
 router.patch('/profile', authMiddleware.authUser, profileRules, updateProfile(userModel, 'user'))
 
 router.get('/logout', authMiddleware.authUser, userController.logoutUser)
+
+// Prepaid wallet: balance, statement and top-ups
+router.get('/wallet', authMiddleware.authUser, walletController.getWallet)
+router.post('/wallet/topup', authMiddleware.authUser, body('amount').isFloat({ gt: 0 }).withMessage('Enter an amount'), walletController.startTopup)
+router.post('/wallet/topup/verify', authMiddleware.authUser, [
+    body('razorpay_order_id').isString().notEmpty(),
+    body('razorpay_payment_id').isString().notEmpty(),
+    body('razorpay_signature').isString().notEmpty(),
+], walletController.verifyTopup)
+
+// Aadhaar OTP verification (needed before the first booking)
+router.get('/aadhaar', authMiddleware.authUser, walletController.getAadhaar)
+router.post('/aadhaar/otp', authMiddleware.authUser, body('number').isString().trim().isLength({ min: 12, max: 14 }).withMessage('Enter your 12-digit Aadhaar number'), walletController.requestAadhaarOtp)
+router.post('/aadhaar/verify', authMiddleware.authUser, body('otp').isString().trim().isLength({ min: 4, max: 8 }).withMessage('Enter the OTP'), walletController.verifyAadhaarOtp)
 
 router.post('/forgot-password', [
     body('email').isEmail().withMessage('Invalid Email')

@@ -40,8 +40,8 @@ const Start = () => {
         </nav>
         <div className='flex items-center gap-2 sm:gap-3'>
           <ModeToggle mode={mode} setMode={setMode} className='hidden md:flex' />
-          <Link to='/vendor-register' className='hidden xl:inline text-sm font-medium text-yellow-300 hover:text-yellow-200'>
-            Fleet vendors
+          <Link to='/vendor-login' className='hidden xl:inline text-sm font-medium text-yellow-300 hover:text-yellow-200'>
+            Fleet owners
           </Link>
           <Link
             to={mode === 'user' ? '/login' : '/captain-login'}
@@ -275,6 +275,7 @@ const Start = () => {
                   <li><Link to='/signup' className='hover:text-white transition-colors'>Send Goods</Link></li>
                   <li><Link to='/captain-signup' className='hover:text-white transition-colors'>Drive With Us</Link></li>
                   <li><Link to='/vendor-register' className='hover:text-white transition-colors'>Register a Fleet</Link></li>
+                  <li><Link to='/vendor-login' className='hover:text-white transition-colors'>Fleet Owner Login</Link></li>
                   <li><a href='#' className='hover:text-white transition-colors'>Business</a></li>
                 </ul>
               </div>

@@ -126,6 +126,7 @@ const paths = {
             'vehicle[capacity]': int({ minimum: 1 }), 'vehicle[vehicleType]': vehicleType,
             license: str({ format: 'binary', description: 'PDF/JPG/PNG, max 3 MB' }),
             identity: str({ format: 'binary', description: 'PDF/JPG/PNG, max 3 MB' }),
+            fleetCode: str({ maxLength: 12, description: 'Optional: joins this fleet owner (e.g. KTAB12CD)' }),
         }, [ 'fullname[firstname]', 'email', 'password', 'vehicle[color]', 'vehicle[plate]', 'vehicle[capacity]', 'vehicle[vehicleType]' ]) } } },
         responses: { 201: ok('Created; returns { token, captain }') },
     }) },
@@ -137,22 +138,66 @@ const paths = {
     '/captains/kyc': { post: op('Captains', 'Submit or resubmit KYC documents', { auth: 'captainAuth',
         body: { required: true, content: { 'multipart/form-data': { schema: obj({ license: str({ format: 'binary' }), identity: str({ format: 'binary' }) }) } } },
     }) },
+    '/captains/fleet': {
+        get: op('Captains', 'The fleet owner this driver works for ({ fleet } or { fleet: null })', { auth: 'captainAuth' }),
+        post: op('Captains', 'Join a fleet owner with their fleet code', { auth: 'captainAuth', body: json(obj({ fleetCode: str({ minLength: 4, maxLength: 12 }) }, [ 'fleetCode' ])),
+            responses: { 404: { description: 'No fleet owner uses this code' }, 409: { description: 'Already in a fleet' } } }),
+        delete: op('Captains', 'Leave the fleet and drive independently', { auth: 'captainAuth' }),
+    },
     '/captains/logout': { get: op('Captains', 'Log out', { auth: 'captainAuth' }) },
     '/captains/forgot-password': { post: op('Captains', 'Email a password-reset OTP', { body: forgotBody }) },
     '/captains/reset-password': { post: op('Captains', 'Reset password with OTP', { body: resetBody }) },
 
-    // Vendors
-    '/vendors/register': { post: op('Vendors', 'Register a fleet vendor', {
-        body: json(obj({ fullname, businessName: str({ minLength: 2, maxLength: 120 }), email: str({ format: 'email' }), phone, password: str({ minLength: 8 }) }, [ 'fullname', 'businessName', 'email', 'phone', 'password' ])),
-        responses: { 201: ok('Created; returns { token, vendor }') },
+    // Fleet owners ("vendors" in code)
+    '/vendors/register': { post: op('Vendors', 'Register a fleet owner', {
+        body: json(obj({ fullname, businessName: str({ minLength: 2, maxLength: 120 }), email: str({ format: 'email' }), phone, city: str({ maxLength: 80 }), password: str({ minLength: 8 }) }, [ 'fullname', 'businessName', 'email', 'phone', 'password' ])),
+        responses: { 201: ok('Created; returns { token, vendor } including the fleet code') },
     }) },
-    '/vendors/login': { post: op('Vendors', 'Vendor login', { body: loginBody(8), description: 'Returns { token, vendor }. Use the token for vendorAuth.' }) },
-    '/vendors/profile': { get: op('Vendors', 'Current vendor profile and vehicles', { auth: 'vendorAuth' }) },
+    '/vendors/login': { post: op('Vendors', 'Fleet owner login', { body: loginBody(8), description: 'Returns { token, vendor }. Use the token for vendorAuth.' }) },
+    '/vendors/profile': {
+        get: op('Vendors', 'Own business details, fleet code and vehicles', { auth: 'vendorAuth' }),
+        patch: op('Vendors', 'Update business details', { auth: 'vendorAuth', body: json(obj({
+            fullname, businessName: str({ minLength: 2, maxLength: 120 }), email: str({ format: 'email' }), phone,
+            address: str({ maxLength: 300 }), city: str({ maxLength: 80 }), gstin: str({ pattern: '^\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$', example: '07AABCU9603R1ZX' }),
+        })) }),
+    },
+    '/vendors/password': { patch: op('Vendors', 'Change password', { auth: 'vendorAuth', body: json(obj({ currentPassword: str(), newPassword: str({ minLength: 8 }) }, [ 'currentPassword', 'newPassword' ])) }) },
     '/vendors/logout': { get: op('Vendors', 'Log out', { auth: 'vendorAuth' }) },
-    '/vendors/vehicles': { post: op('Vendors', 'Add a vehicle to the fleet', { auth: 'vendorAuth',
-        body: json(obj({ color: str({ minLength: 3, maxLength: 50 }), plate: str({ minLength: 3, maxLength: 20 }), capacity: int({ minimum: 1, maximum: 50000 }), vehicleType }, [ 'color', 'plate', 'capacity', 'vehicleType' ])),
-        responses: { 201: ok('Created') },
-    }) },
+    '/vendors/dashboard': { get: op('Vendors', 'Fleet dashboard: drivers online, today, period chart, top drivers, orders on the road', { auth: 'vendorAuth',
+        params: [ q('days', str({ enum: [ '7', '30', '90' ] })) ] }) },
+    '/vendors/drivers': {
+        get: op('Vendors', 'Fleet drivers with status (online / busy / offline / blocked) and earnings in this fleet', { auth: 'vendorAuth' }),
+        post: op('Vendors', 'Create a driver login for the fleet', { auth: 'vendorAuth',
+            description: 'KYC documents are optional; if left out the driver uploads them after signing in. An admin still approves KYC.',
+            body: { required: true, content: { 'multipart/form-data': { schema: obj({
+                'fullname[firstname]': str({ minLength: 3 }), 'fullname[lastname]': str(), email: str({ format: 'email' }), phone,
+                password: str({ minLength: 8 }), vehicleId: mongoId,
+                license: str({ format: 'binary' }), identity: str({ format: 'binary' }),
+            }, [ 'fullname[firstname]', 'email', 'phone', 'password', 'vehicleId' ]) } } },
+            responses: { 201: ok('Created; returns { driver }'), 409: { description: 'Email already used, or the vehicle already has a driver' } } }),
+    },
+    '/vendors/drivers/{id}': {
+        get: op('Vendors', 'Driver details: stats in this fleet, current order, last 14 days, recent orders', { auth: 'vendorAuth', params: [ idParam ] }),
+        delete: op('Vendors', 'Remove a driver from the fleet (their account stays)', { auth: 'vendorAuth', params: [ idParam ] }),
+    },
+    '/vendors/drivers/{id}/vehicle': { patch: op('Vendors', 'Give a driver another fleet vehicle', { auth: 'vendorAuth', params: [ idParam ],
+        body: json(obj({ vehicleId: mongoId }, [ 'vehicleId' ])), responses: { 409: { description: 'Vehicle has another driver, or the driver is on a delivery' } } }) },
+    '/vendors/vehicles': {
+        get: op('Vendors', 'Fleet vehicles with their drivers', { auth: 'vendorAuth' }),
+        post: op('Vendors', 'Add a vehicle to the fleet', { auth: 'vendorAuth',
+            body: json(obj({ color: str({ minLength: 3, maxLength: 50 }), plate: str({ minLength: 3, maxLength: 20 }), capacity: int({ minimum: 1, maximum: 50000 }), vehicleType }, [ 'color', 'plate', 'capacity', 'vehicleType' ])),
+            responses: { 201: ok('Created; returns { vehicles }') } }),
+    },
+    '/vendors/vehicles/{vehicleId}': {
+        put: op('Vendors', "Edit a vehicle (the driver's copy is updated too)", { auth: 'vendorAuth', params: [ { name: 'vehicleId', in: 'path', required: true, schema: mongoId } ],
+            body: json(obj({ color: str({ minLength: 3 }), plate: str({ minLength: 3 }), capacity: int({ minimum: 1 }), vehicleType }, [ 'color', 'plate', 'capacity', 'vehicleType' ])) }),
+        delete: op('Vendors', 'Remove a vehicle without a driver', { auth: 'vendorAuth', params: [ { name: 'vehicleId', in: 'path', required: true, schema: mongoId } ] }),
+    },
+    '/vendors/orders': { get: op('Vendors', 'Orders taken by fleet drivers, with totals (fares, platform fee, fleet earnings)', { auth: 'vendorAuth',
+        params: [ ...pageParams, q('status', str({ enum: RIDE_STATUSES })), q('captain', mongoId, { description: 'Driver id' }), ...dateParams ] }) },
+    '/vendors/orders/export': { get: op('Vendors', 'Download the filtered orders as CSV', { auth: 'vendorAuth',
+        params: [ q('status', str({ enum: RIDE_STATUSES })), q('captain', mongoId), ...dateParams ],
+        responses: { 200: { description: 'CSV file', content: { 'text/csv': { schema: str() } } } } }) },
 
     // Maps
     '/maps/get-coordinates': { get: op('Maps', 'Geocode an address', { auth: 'userAuth', params: [ q('address', str({ minLength: 3 }), { required: true }) ] }) },
@@ -246,6 +291,7 @@ const paths = {
         q('status', str({ enum: [ 'active', 'inactive' ] })),
         q('kycStatus', str({ enum: [ 'pending', 'verified', 'rejected' ] })),
         q('vehicleType', vehicleType),
+        q('vendor', str(), { description: "Fleet owner id, 'any' (in a fleet) or 'none' (independent)" }),
     ] }) },
     '/admin/captains/{id}': {
         get: op('Admin: Drivers', 'Driver details', { auth: 'adminAuth', params: [ idParam ] }),
@@ -262,6 +308,21 @@ const paths = {
     }) },
     '/admin/captains/{id}/kyc': { patch: op('Admin: Drivers', 'Approve or reject KYC', { auth: 'adminAuth', params: [ idParam ], body: json(obj({ status: str({ enum: [ 'verified', 'rejected' ] }), reviewNote: str({ maxLength: 500 }) }, [ 'status' ])) }) },
     '/admin/captains/{id}/block': { patch: op('Admin: Drivers', 'Block or unblock a driver', { auth: 'adminAuth', params: [ idParam ], body: blockBody }) },
+    '/admin/captains/{id}/vendor': { patch: op('Admin: Drivers', 'Put a driver in a fleet, or make them independent (vendorId: null)', { auth: 'adminAuth', params: [ idParam ],
+        body: json(obj({ vendorId: { ...mongoId, nullable: true } })) }) },
+
+    // Admin — fleet owners
+    '/admin/vendors': { get: op('Admin: Fleet owners', 'List fleet owners with driver/vehicle counts and fleet earnings', { auth: 'adminAuth',
+        params: [ ...pageParams, q('search', str()), q('blocked', str({ enum: [ 'true', 'false' ] })) ] }) },
+    '/admin/vendors/{id}': {
+        get: op('Admin: Fleet owners', 'Fleet owner details: drivers, vehicles, last 30 days, recent orders', { auth: 'adminAuth', params: [ idParam ] }),
+        patch: op('Admin: Fleet owners', 'Edit a fleet owner', { auth: 'adminAuth', params: [ idParam ], body: json(obj({
+            fullname: obj({ firstname: str({ minLength: 3 }), lastname: str() }), businessName: str({ minLength: 2 }), email: str({ format: 'email' }), phone,
+            address: str(), city: str(), gstin: str(),
+        })) }),
+        delete: op('Admin: Fleet owners', 'Delete a fleet owner (their drivers become independent)', { auth: 'adminAuth', params: [ idParam ] }),
+    },
+    '/admin/vendors/{id}/block': { patch: op('Admin: Fleet owners', 'Block or unblock a fleet owner', { auth: 'adminAuth', params: [ idParam ], body: blockBody }) },
 
     // Admin — customers
     '/admin/users': { get: op('Admin: Customers', 'List customers', { auth: 'adminAuth', params: pageParams }) },
@@ -279,8 +340,11 @@ const paths = {
         get: op('Admin: Pricing', 'Fare settings per vehicle', { auth: 'adminAuth' }),
         put: op('Admin: Pricing', 'Update fare settings', { auth: 'adminAuth', body: json(obj({
             helperCharge: num({ minimum: 0, maximum: 10000 }),
+            waitingFreeMinutes: int({ minimum: 0, maximum: 1440, description: 'Free minutes after the pickup OTP' }),
+            waitingChargePerMin: num({ minimum: 0, maximum: 1000, description: 'Charged per minute after the free time, added at delivery' }),
+            waitingAddsDriveTime: bool({ description: "Add each order's estimated drive time to the free time" }),
             ...Object.fromEntries(VEHICLE_TYPES.map(type => [ type, obj({ baseFare: num({ minimum: 0, maximum: 10000 }), perKm: num({ minimum: 0, maximum: 1000 }), perMinute: num({ minimum: 0, maximum: 1000 }) }, [ 'baseFare', 'perKm', 'perMinute' ]) ])),
-        }, [ 'helperCharge', ...VEHICLE_TYPES ])) }),
+        }, [ 'helperCharge', 'waitingFreeMinutes', 'waitingChargePerMin', ...VEHICLE_TYPES ])) }),
     },
     '/admin/settings/commission': {
         get: op('Admin: Pricing', 'Commission settings', { auth: 'adminAuth' }),
@@ -323,20 +387,20 @@ module.exports = {
     info: {
         title: 'Khushi Transport API',
         version: '1.0.0',
-        description: 'Goods-transport booking API for customers, drivers (captains), fleet vendors and admins.\n\n'
+        description: 'Goods-transport booking API for customers, drivers (captains), fleet owners (vendors) and admins.\n\n'
             + '**Auth:** call a login endpoint, copy `token` from the response, then click **Authorize** and paste it into the matching scheme. '
             + 'Each role has its own token; a customer token is rejected on driver/admin routes.\n\n'
             + 'Real-time updates (new orders, driver location, payment) go over Socket.IO on the same host and are not listed here.',
     },
     servers: [ { url: '/', description: 'This server' } ],
     tags: [ 'Users', 'Captains', 'Vendors', 'Maps', 'Rides', 'Payments', 'Notifications',
-        'Admin: Account', 'Admin: Monitoring', 'Admin: Orders', 'Admin: Drivers', 'Admin: Customers', 'Admin: Pricing', 'Admin: Integrations' ]
+        'Admin: Account', 'Admin: Monitoring', 'Admin: Orders', 'Admin: Drivers', 'Admin: Fleet owners', 'Admin: Customers', 'Admin: Pricing', 'Admin: Integrations' ]
         .map(name => ({ name })),
     components: {
         securitySchemes: {
             userAuth: bearer('Customer token from POST /users/login'),
             captainAuth: bearer('Driver token from POST /captains/login'),
-            vendorAuth: bearer('Vendor token from POST /vendors/login'),
+            vendorAuth: bearer('Fleet owner token from POST /vendors/login'),
             adminAuth: bearer('Admin token from POST /admin/login'),
         },
         schemas: {

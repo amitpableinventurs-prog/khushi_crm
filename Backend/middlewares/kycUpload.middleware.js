@@ -15,7 +15,17 @@ const upload = multer({
     { name: 'identity', maxCount: 1 },
 ])
 
-module.exports = (req, res, next) => {
+// Checks the file really is what its type says (magic bytes), not just its name
+const isValidDocument = (file) => {
+    if (!file) return false
+    const bytes = file.buffer
+    if (file.mimetype === 'application/pdf') return bytes.subarray(0, 5).toString() === '%PDF-'
+    if (file.mimetype === 'image/jpeg') return bytes[ 0 ] === 0xff && bytes[ 1 ] === 0xd8 && bytes[ 2 ] === 0xff
+    if (file.mimetype === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([ 137, 80, 78, 71, 13, 10, 26, 10 ]))
+    return false
+}
+
+const kycUpload = (req, res, next) => {
     upload(req, res, (error) => {
         if (error) {
             return res.status(400).json({ message: error.message || 'Could not upload KYC documents.' })
@@ -23,3 +33,6 @@ module.exports = (req, res, next) => {
         next()
     })
 }
+
+kycUpload.isValidDocument = isValidDocument
+module.exports = kycUpload

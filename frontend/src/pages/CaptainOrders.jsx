@@ -54,7 +54,7 @@ const DeliveryCard = ({ order }) => {
             <>
               <p className='font-display font-bold text-green-700 tabular-nums'>+{formatMoney(order.driverEarning ?? order.fare)}</p>
               <p className='text-[11px] text-gray-400 tabular-nums'>
-                Fare {formatMoney(order.fare)}{order.commission ? ` · fee ${formatMoney(order.commission)}` : ''}
+                Fare {formatMoney(order.fare)}{order.commission ? ` · fee ${formatMoney(order.commission)}` : ''}{order.waitingCharge ? ` · incl. waiting ${formatMoney(order.waitingCharge)}` : ''}
               </p>
             </>
           )}

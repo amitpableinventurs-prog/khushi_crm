@@ -125,7 +125,11 @@ module.exports.webhook = async (req, res) => {
         const event = JSON.parse(req.body.toString('utf8'));
         if (event.event === 'payment.captured' || event.event === 'order.paid') {
             const payment = event.payload?.payment?.entity;
-            if (payment?.order_id) await markRidePaid(payment.order_id, payment.id);
+            if (payment?.notes?.kind === 'wallet_topup' && payment.notes.userId) {
+                await require('./wallet.controller').creditTopup(payment);
+            } else if (payment?.order_id) {
+                await markRidePaid(payment.order_id, payment.id);
+            }
         }
         res.status(200).json({ received: true });
     } catch (err) {

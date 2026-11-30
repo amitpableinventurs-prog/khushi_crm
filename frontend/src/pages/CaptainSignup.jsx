@@ -18,6 +18,8 @@ const CaptainSignup = () => {
   const [vehicleType, setVehicleType] = useState('')
   const [licenseFile, setLicenseFile] = useState(null)
   const [identityFile, setIdentityFile] = useState(null)
+  // set when a fleet owner shared a signup link with ?fleet=CODE
+  const [fleetCode, setFleetCode] = useState(() => new URLSearchParams(window.location.search).get('fleet') || '')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -40,6 +42,7 @@ const CaptainSignup = () => {
       formData.append('vehicle[plate]', vehiclePlate)
       formData.append('vehicle[capacity]', String(Number(vehicleCapacity)))
       formData.append('vehicle[vehicleType]', vehicleType)
+      if (fleetCode.trim()) formData.append('fleetCode', fleetCode.trim().toUpperCase())
       if (licenseFile) formData.append('license', licenseFile)
       if (identityFile) formData.append('identity', identityFile)
 
@@ -208,6 +211,20 @@ const CaptainSignup = () => {
               </div>
             </div>
 
+            {/* Optional: join a fleet owner */}
+            <div className='border-t border-white/10 pt-4'>
+              <label className='block text-xs font-semibold text-gray-400 uppercase mb-1'>Fleet code <span className='normal-case font-normal text-gray-500'>(optional, if you drive for a fleet owner)</span></label>
+              <input
+                value={fleetCode}
+                onChange={(e) => setFleetCode(e.target.value)}
+                maxLength={12}
+                className='bg-white/10 border border-white/10 rounded-2xl px-4 py-3 w-full text-white placeholder-gray-500 focus:outline-none focus:border-yellow-400 text-sm uppercase tracking-widest font-mono'
+                type='text'
+                autoCapitalize='characters'
+                placeholder='KTXXXXXX'
+              />
+            </div>
+
             {error && <p className='text-red-400 text-xs text-center font-medium'>{error}</p>}
 
             <button
@@ -224,7 +241,7 @@ const CaptainSignup = () => {
             <Link to='/captain-login' className='text-yellow-400 font-semibold hover:underline'>Captain Sign In</Link>
           </p>
           <p className='text-center text-gray-400 text-sm mt-3'>
-            Managing a fleet? <Link to='/vendor-register' className='text-yellow-400 font-semibold hover:underline'>Register as a vendor</Link>
+            Own vehicles with drivers? <Link to='/vendor-register' className='text-yellow-400 font-semibold hover:underline'>Register as a fleet owner</Link>
           </p>
         </div>
       </main>

@@ -136,6 +136,26 @@ const captainSchema = new mongoose.Schema({
         }
     },
 
+    // Fleet owner this driver works for (none for independent drivers)
+    vendor: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'vendor',
+        index: true,
+    },
+    vendorJoinedAt: {
+        type: Date,
+    },
+
+    // Driver wallet: milestone rewards are credited here (never shared with the owner)
+    wallet: {
+        balance: { type: Number, default: 0 },
+    },
+    // Language of the driver app, notifications and SMS (codes in config/languages.js)
+    language: {
+        type: String,
+        default: 'en',
+    },
+
     // Average of the stars customers gave after completed deliveries
     rating: {
         average: { type: Number, default: 0 },

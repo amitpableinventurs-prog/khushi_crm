@@ -31,5 +31,10 @@ module.exports = {
     // Loading/unloading helpers a customer can add to a booking
     MAX_HELPERS: 2,
     DEFAULT_HELPER_CHARGE: 150,
+    // Loading and unloading overtime: each gets free minutes, then a rate per minute (admin can change all)
+    DEFAULT_LOADING_FREE_MINUTES: 60,
+    DEFAULT_UNLOADING_FREE_MINUTES: 60,
+    DEFAULT_OVERTIME_PER_MINUTE: 2,
+    DEFAULT_OVERTIME_WARN_MINUTES: 10, // customer is told when this much free time is left
     vehicleLabel: (key) => VEHICLE_BY_KEY[ key ]?.label || key || '',
 };

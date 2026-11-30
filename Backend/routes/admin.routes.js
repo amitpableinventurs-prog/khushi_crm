@@ -6,6 +6,7 @@ const authMiddleware = require('../middlewares/auth.middleware');
 const { RIDE_STATUSES } = require('../services/admin.service');
 const { VEHICLE_TYPES } = require('../services/setting.service');
 const { NAMES } = require('../services/integration.service');
+const business = require('../controllers/adminBusiness.controller');
 
 const { authAdmin } = authMiddleware;
 const validId = param('id').isMongoId().withMessage('Invalid id');
@@ -71,6 +72,7 @@ router.get('/captains', authAdmin, [
     query('status').optional({ values: 'falsy' }).isIn([ 'active', 'inactive' ]).withMessage('Invalid status'),
     query('kycStatus').optional({ values: 'falsy' }).isIn([ 'pending', 'verified', 'rejected' ]).withMessage('Invalid KYC status'),
     query('vehicleType').optional({ values: 'falsy' }).isIn(VEHICLE_TYPES).withMessage('Invalid vehicle type'),
+    query('vendor').optional({ values: 'falsy' }).custom(v => [ 'none', 'any' ].includes(v) || /^[0-9a-f]{24}$/i.test(v)).withMessage('Invalid fleet owner'),
 ], adminController.listCaptains)
 router.get('/captains/:id', authAdmin, validId, adminController.getCaptain)
 router.get('/captains/:id/kyc/:document', authAdmin, validId, adminController.getCaptainKycDocument)
@@ -92,10 +94,34 @@ router.patch('/captains/:id', authAdmin, [
     phoneBody,
 ], adminController.updateCaptain)
 router.patch('/captains/:id/block', authAdmin, [ validId, blockBody ], adminController.setCaptainBlocked)
+router.patch('/captains/:id/vendor', authAdmin, [
+    validId,
+    body('vendorId').optional({ values: 'null' }).isMongoId().withMessage('Invalid fleet owner'),
+], adminController.setCaptainVendor)
 router.delete('/captains/:id', authAdmin, validId, adminController.deleteCaptain)
 
+// Fleet owners (vendors)
+router.get('/vendors', authAdmin, [
+    ...pageQuery,
+    query('blocked').optional({ values: 'falsy' }).isIn([ 'true', 'false' ]).withMessage('Invalid account filter'),
+], adminController.listVendors)
+router.get('/vendors/:id', authAdmin, validId, adminController.getVendor)
+router.patch('/vendors/:id', authAdmin, [
+    validId,
+    nameBody('fullname.firstname'),
+    body('fullname.lastname').optional({ values: 'falsy' }).isLength({ min: 3 }).withMessage('Last name must be at least 3 characters long'),
+    body('businessName').optional().trim().isLength({ min: 2, max: 120 }).withMessage('Business name is required'),
+    body('email').optional().isEmail().withMessage('Invalid Email'),
+    body('phone').optional().matches(/^\+?[\d\s-]{10,16}$/).withMessage('Enter a valid phone number'),
+    body('address').optional().isString().isLength({ max: 300 }).withMessage('Address is too long'),
+    body('city').optional().isString().isLength({ max: 80 }).withMessage('City is too long'),
+    body('gstin').optional({ values: 'falsy' }).trim().toUpperCase().matches(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/).withMessage('GSTIN must be 15 characters, like 07AABCU9603R1ZX'),
+], adminController.updateVendor)
+router.patch('/vendors/:id/block', authAdmin, [ validId, blockBody ], adminController.setVendorBlocked)
+router.delete('/vendors/:id', authAdmin, validId, adminController.deleteVendor)
+
 // Riders
-router.get('/users', authAdmin, pageQuery, adminController.listUsers)
+router.get('/users', authAdmin, [ ...pageQuery, query('aadhaar').optional({ values: 'falsy' }).isIn([ 'verified', 'unverified' ]), query('dues').optional({ values: 'falsy' }).isIn([ 'true' ]) ], adminController.listUsers)
 router.get('/users/:id', authAdmin, validId, adminController.getUser)
 router.patch('/users/:id', authAdmin, [
     validId,
@@ -107,11 +133,67 @@ router.patch('/users/:id', authAdmin, [
 router.patch('/users/:id/block', authAdmin, [ validId, blockBody ], adminController.setUserBlocked)
 router.delete('/users/:id', authAdmin, validId, adminController.deleteUser)
 
+// Wallets (customers and drivers)
+const walletAccount = param('account').isIn([ 'users', 'captains' ]).withMessage('Unknown account type');
+router.get('/wallets/dues', authAdmin, business.listDues)
+router.get('/:account/:id/wallet', authAdmin, [ walletAccount, validId ], business.getWallet)
+router.post('/:account/:id/wallet', authAdmin, [
+    walletAccount, validId,
+    body('amount').isFloat().custom(v => Number(v) !== 0 && Math.abs(Number(v)) <= 1000000).withMessage('Enter a non-zero amount up to ₹10,00,000'),
+    body('note').isString().trim().isLength({ min: 3, max: 300 }).withMessage('Add a note (3–300 characters)'),
+], business.adjustWallet)
+
+// Payment rules: distance limit, advance %, share before departure, cancellation fee, test top-ups
+router.get('/settings/payments', authAdmin, business.getPaymentRules)
+router.put('/settings/payments', authAdmin, [
+    body('longTripKm').isFloat({ min: 1, max: 5000 }).withMessage('Distance limit must be 1–5000 km'),
+    body('advancePercent').isFloat({ min: 0, max: 100 }).withMessage('Advance must be 0–100%'),
+    body('beforeDeparturePercent').isFloat({ min: 0, max: 100 }).withMessage('Share before departure must be 0–100%'),
+    body('cancellationFeePercent').isFloat({ min: 0, max: 100 }).withMessage('Cancellation fee must be 0–100%'),
+    body('minTopup').isFloat({ min: 1 }).withMessage('Minimum top-up must be at least ₹1'),
+    body('maxTopup').isFloat({ min: 1 }).custom((v, { req }) => Number(v) >= Number(req.body.minTopup)).withMessage('Maximum top-up must be at least the minimum'),
+    body('testTopups').optional().isBoolean().withMessage('"testTopups" must be true or false'),
+], business.updatePaymentRules)
+
+// Driver milestones
+const milestoneBody = [
+    body('title').isString().trim().isLength({ min: 2, max: 80 }).withMessage('Title must be 2–80 characters'),
+    body('distanceKm').isFloat({ gt: 0, max: 1000000 }).withMessage('Distance must be more than 0 km'),
+    body('reward').isFloat({ gt: 0, max: 1000000 }).withMessage('Reward must be more than ₹0'),
+    body('repeating').optional().isBoolean(),
+    body('isActive').optional().isBoolean(),
+];
+router.get('/milestones', authAdmin, business.listMilestones)
+router.get('/milestones/rewards', authAdmin, [ ...pageQuery, query('captain').optional({ values: 'falsy' }).isMongoId() ], business.listRewards)
+router.post('/milestones', authAdmin, milestoneBody, business.createMilestone)
+router.put('/milestones/:id', authAdmin, [ validId, ...milestoneBody ], business.updateMilestone)
+router.delete('/milestones/:id', authAdmin, validId, business.deleteMilestone)
+
+// Ratings (both directions), comment moderation and low-rating flags
+router.get('/ratings', authAdmin, [
+    ...pageQuery,
+    query('side').optional().isIn([ 'driver', 'customer' ]),
+    query('maxStars').optional({ values: 'falsy' }).isInt({ min: 1, max: 5 }),
+    query('withComment').optional().isIn([ 'true', 'false' ]),
+], business.listRatings)
+router.get('/ratings/flagged', authAdmin, business.flagged)
+router.get('/ratings/tags', authAdmin, business.ratingTags)
+router.get('/settings/ratings', authAdmin, business.getRatingRules)
+router.put('/settings/ratings', authAdmin, [
+    body('flagBelow').isFloat({ min: 1, max: 5 }).withMessage('Threshold must be 1–5 stars'),
+    body('minRatings').isInt({ min: 1, max: 1000 }).withMessage('Minimum ratings must be 1–1000'),
+], business.updateRatingRules)
+router.patch('/rides/:id/rating', authAdmin, [ validId, body('side').isIn([ 'driver', 'customer' ]).withMessage('side must be driver or customer') ], business.removeRatingComment)
+
 // Reports & settings
 router.get('/reports', authAdmin, dateQuery, adminController.getReport)
 router.get('/settings/fares', authAdmin, adminController.getFareSettings)
 router.put('/settings/fares', authAdmin, [
     body('helperCharge').isFloat({ min: 0, max: 10000 }).withMessage('Helper charge must be 0–10000'),
+    body('loadingFreeMinutes').isInt({ min: 0, max: 1440 }).withMessage('Free loading time must be 0–1440 minutes'),
+    body('unloadingFreeMinutes').isInt({ min: 0, max: 1440 }).withMessage('Free unloading time must be 0–1440 minutes'),
+    body('overtimePerMinute').isFloat({ min: 0, max: 1000 }).withMessage('Overtime must be ₹0–1000 per minute'),
+    body('overtimeWarnMinutes').isInt({ min: 0, max: 120 }).withMessage('Warning time must be 0–120 minutes'),
     ...VEHICLE_TYPES.flatMap(type => [
         body(`${type}.baseFare`).isFloat({ min: 0, max: 10000 }).withMessage(`${type}: base fare must be 0–10000`),
         body(`${type}.perKm`).isFloat({ min: 0, max: 1000 }).withMessage(`${type}: per-km rate must be 0–1000`),
@@ -184,6 +266,8 @@ const integrationFields = (prefix = '') => [
     body(`${prefix}password`).optional().isString().isLength({ max: 500 }).withMessage('Password is too long'),
     body(`${prefix}fromName`).optional().isString().isLength({ max: 100 }).withMessage('Sender name is too long'),
     body(`${prefix}fromEmail`).optional({ values: 'falsy' }).isEmail().withMessage('Sender email is invalid'),
+    body(`${prefix}provider`).optional().isIn([ 'sandbox' ]).withMessage('Unknown Aadhaar provider'),
+    body(`${prefix}baseUrl`).optional({ values: 'falsy' }).isURL().withMessage('Base URL is invalid'),
     body(`${prefix}keyId`).optional({ values: 'falsy' }).matches(/^rzp_(test|live)_\w+$/).withMessage('Razorpay Key ID starts with rzp_test_ or rzp_live_'),
     body(`${prefix}allowCash`).optional().isBoolean().withMessage('"allowCash" must be true or false'),
     body(`${prefix}whatsappEnabled`).optional().isBoolean().withMessage('"whatsappEnabled" must be true or false'),

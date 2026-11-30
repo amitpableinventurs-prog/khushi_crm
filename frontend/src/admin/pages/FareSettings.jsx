@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import adminApi, { errorMessage, useAdminData } from '../api'
 import { formatCapacity, formatMoney, VEHICLES } from '../format'
-import { Button, Card, ErrorBanner, Input, PageHeader, Spinner, SuccessBanner } from '../ui'
+import { Button, Card, ErrorBanner, Input, PageHeader, Spinner, SuccessBanner, Toggle } from '../ui'
 
 const FIELDS = [
   { key: 'baseFare', label: 'Base fare (₹)', step: '1' },
@@ -33,9 +33,9 @@ const FareSettings = () => {
     setSaveError('')
     setNotice('')
     try {
-      const response = await adminApi.put('/settings/fares', form)
+      const response = await adminApi.put('/settings/fares', { ...form, waitingAddsDriveTime: Boolean(form.waitingAddsDriveTime) })
       setData(response.data)
-      setNotice('Fares saved. New bookings use these rates right away; existing orders keep their fare.')
+      setNotice('Fares saved. New bookings use these rates right away; existing orders keep their fare and waiting rule.')
     } catch (err) {
       setSaveError(errorMessage(err))
     } finally {
@@ -45,7 +45,7 @@ const FareSettings = () => {
 
   return (
     <div>
-      <PageHeader title='Fare settings' subtitle='Fare = base fare + (distance × per-km rate) + (time × per-minute rate), rounded to the nearest rupee. Loading helpers are added on top.' />
+      <PageHeader title='Fare settings' subtitle='Fare = base fare + (distance × per-km rate) + (time × per-minute rate), rounded to the nearest rupee. Loading helpers are added on top, and a waiting charge at delivery if the order takes longer than the free time.' />
       <SuccessBanner>{notice}</SuccessBanner>
       <ErrorBanner>{saveError}</ErrorBanner>
 
@@ -85,6 +85,40 @@ const FareSettings = () => {
             />
             <p className='text-sm text-[#c3c2b7] mt-4 pt-3 border-t border-white/10'>
               2 helpers add <span className='font-semibold text-[#f0efec]'>{formatMoney(2 * (Number(form.helperCharge) || 0))}</span> to the fare
+            </p>
+          </Card>
+          <Card title='Waiting charge' subtitle='Counted from the pickup OTP until the driver marks the order delivered'>
+            <div className='grid grid-cols-2 gap-3'>
+              <Input
+                label='Free time (minutes)'
+                type='number'
+                min='0'
+                max='1440'
+                step='5'
+                required
+                value={form.waitingFreeMinutes}
+                onChange={e => setForm({ ...form, waitingFreeMinutes: e.target.value })}
+              />
+              <Input
+                label='Charge per minute (₹)'
+                type='number'
+                min='0'
+                step='0.5'
+                required
+                value={form.waitingChargePerMin}
+                onChange={e => setForm({ ...form, waitingChargePerMin: e.target.value })}
+              />
+            </div>
+            <div className='mt-3'>
+              <Toggle
+                label='Add the trip’s drive time to the free time'
+                hint='Off: the free time is counted from the OTP. On: each order gets its estimated drive time on top, so only delays are charged.'
+                checked={Boolean(form.waitingAddsDriveTime)}
+                onChange={v => setForm({ ...form, waitingAddsDriveTime: v })}
+              />
+            </div>
+            <p className='text-sm text-[#c3c2b7] mt-4 pt-3 border-t border-white/10'>
+              Delivered {Number(form.waitingFreeMinutes || 0) + 30} min after the OTP{form.waitingAddsDriveTime ? ' (plus drive time)' : ''}: <span className='font-semibold text-[#f0efec]'>{formatMoney(30 * (Number(form.waitingChargePerMin) || 0))}</span> extra (30 min × {formatMoney(form.waitingChargePerMin)})
             </p>
           </Card>
         </div>

@@ -67,12 +67,23 @@ router.get('/start-ride',
     rideController.startRide
 )
 
+// Trip steps after the pickup OTP: loading complete -> (customer pays) -> depart -> reached drop -> end-ride
+const rideIdParam = param('id').isMongoId().withMessage('Invalid order id');
+const driverStep = [ authMiddleware.authCaptain, authMiddleware.requireVerifiedCaptain, rideIdParam ];
+router.post('/:id/loading-complete', ...driverStep, rideController.loadingComplete)
+router.post('/:id/depart', ...driverStep, rideController.depart)
+router.post('/:id/reached-drop', ...driverStep, rideController.reachedDrop)
+router.post('/:id/pay', authMiddleware.authUser, rideIdParam, rideController.payLoading)
+
+// "Unloading complete": finishes the order and takes the rest from the wallet
 router.post('/end-ride',
     authMiddleware.authCaptain,
     authMiddleware.requireVerifiedCaptain,
     body('rideId').isMongoId().withMessage('Invalid ride id'),
     rideController.endRide
 )
+
+router.get('/captain-active', authMiddleware.authCaptain, rideController.getCaptainActiveRide)
 
 router.get('/captain-stats',
     authMiddleware.authCaptain,
@@ -109,13 +120,26 @@ router.get('/unrated',
     rideController.getUnratedRide
 )
 
+const ratingBody = [
+    body('stars').isInt({ min: 1, max: 5 }).withMessage('Choose 1 to 5 stars'),
+    body('comment').optional({ values: 'falsy' }).isString().isLength({ max: 300 }).withMessage('Comment is too long'),
+    body('tags').optional().isArray({ max: 10 }).withMessage('Tags must be a list'),
+    body('tags.*').optional().isString().isLength({ max: 40 }),
+];
+
+router.get('/rating-tags', rideController.ratingTags)
+
 router.post('/:id/rate',
     authMiddleware.authUser,
     param('id').isMongoId().withMessage('Invalid order id'),
-    body('stars').isInt({ min: 1, max: 5 }).withMessage('Choose 1 to 5 stars'),
-    body('comment').optional({ values: 'falsy' }).isString().isLength({ max: 300 }).withMessage('Comment is too long'),
+    ...ratingBody,
     rideController.rateRide
 )
+
+// Driver rates the customer
+router.get('/captain-unrated', authMiddleware.authCaptain, rideController.getCaptainUnratedRide)
+router.post('/:id/rate-customer', authMiddleware.authCaptain, param('id').isMongoId().withMessage('Invalid order id'), ...ratingBody, rideController.rateCustomer)
+router.post('/:id/skip-customer-rating', authMiddleware.authCaptain, param('id').isMongoId().withMessage('Invalid order id'), rideController.skipCustomerRating)
 
 router.post('/:id/skip-rating',
     authMiddleware.authUser,

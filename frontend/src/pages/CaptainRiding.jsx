@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import FinishRide from '../components/FinishRide'
+import { useWaitingCharge } from '../components/WaitingMeter'
 import LiveTracking from '../components/LiveTracking'
 import { SocketContext } from '../context/SocketContext'
 import BottomSheet from '../components/BottomSheet'
@@ -13,6 +14,7 @@ const CaptainRiding = () => {
     const [paymentMethod, setPaymentMethod] = useState('cash')
     const location = useLocation()
     const rideData = location.state?.ride
+    const waiting = useWaitingCharge(rideData)
     const { socket } = useContext(SocketContext)
 
     useEffect(() => {
@@ -106,6 +108,12 @@ const CaptainRiding = () => {
                             <p className='text-sm font-medium text-yellow-800 mt-1 flex items-center gap-1'>
                                 <i className="ri-map-pin-user-fill"></i> Heading to destination
                             </p>
+                            {waiting && !waiting.done && (
+                                <p className='text-xs font-semibold text-yellow-900/80 mt-0.5 flex items-center gap-1'>
+                                    <i className={waiting.minutes ? 'ri-timer-flash-line' : 'ri-timer-line'}></i>
+                                    {waiting.minutes ? `Waiting charge ₹${waiting.charge} so far` : `${waiting.freeLeft} min free time left`}
+                                </p>
+                            )}
                         </div>
                         <button className='bg-black text-white font-bold py-3 px-5 sm:px-8 rounded-2xl shadow-xl shadow-black/20 hover:bg-gray-900 active:scale-95 transition-[background-color,transform] flex items-center gap-2 whitespace-nowrap'>
                             Complete <span className='hidden sm:inline'>Delivery</span> <i className="ri-arrow-right-line"></i>

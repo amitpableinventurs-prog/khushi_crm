@@ -21,7 +21,13 @@ const Riding = lazy(() => import('./pages/Riding'))
 const CaptainRiding = lazy(() => import('./pages/CaptainRiding'))
 const VendorSignup = lazy(() => import('./pages/VendorSignup'))
 const VendorLogin = lazy(() => import('./pages/VendorLogin'))
-const VendorHome = lazy(() => import('./pages/VendorHome'))
+const VendorLayout = lazy(() => import('./vendor/VendorLayout'))
+const VendorDashboard = lazy(() => import('./vendor/pages/Dashboard'))
+const VendorDrivers = lazy(() => import('./vendor/pages/Drivers'))
+const VendorDriverDetail = lazy(() => import('./vendor/pages/DriverDetail'))
+const VendorVehicles = lazy(() => import('./vendor/pages/Vehicles'))
+const VendorOrders = lazy(() => import('./vendor/pages/Orders'))
+const VendorAccount = lazy(() => import('./vendor/pages/Account'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Orders = lazy(() => import('./pages/Orders'))
 const CaptainOrders = lazy(() => import('./pages/CaptainOrders'))
@@ -36,6 +42,8 @@ const AdminCaptains = lazy(() => import('./admin/pages/Captains'))
 const AdminCaptainDetail = lazy(() => import('./admin/pages/CaptainDetail'))
 const AdminRiders = lazy(() => import('./admin/pages/Riders'))
 const AdminRiderDetail = lazy(() => import('./admin/pages/RiderDetail'))
+const AdminVendors = lazy(() => import('./admin/pages/Vendors'))
+const AdminVendorDetail = lazy(() => import('./admin/pages/VendorDetail'))
 const AdminReports = lazy(() => import('./admin/pages/Reports'))
 const AdminFareSettings = lazy(() => import('./admin/pages/FareSettings'))
 const AdminCommission = lazy(() => import('./admin/pages/Commission'))
@@ -51,7 +59,7 @@ const AuthGuard = ({ children }) => {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('role')
   if (token) {
-    return <Navigate to={role === 'captain' ? '/captain-home' : role === 'vendor' ? '/vendor-home' : '/home'} replace />
+    return <Navigate to={role === 'captain' ? '/captain-home' : role === 'vendor' ? '/vendor' : '/home'} replace />
   }
   return children
 }
@@ -60,7 +68,7 @@ const CaptainAuthGuard = ({ children }) => {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('role')
   if (token) {
-    return <Navigate to={role === 'captain' ? '/captain-home' : role === 'vendor' ? '/vendor-home' : '/home'} replace />
+    return <Navigate to={role === 'captain' ? '/captain-home' : role === 'vendor' ? '/vendor' : '/home'} replace />
   }
   return children
 }
@@ -79,11 +87,21 @@ const App = () => {
           <Route path='/captain-signup' element={<CaptainAuthGuard><CaptainSignup /></CaptainAuthGuard>} />
           <Route path='/vendor-login' element={<AuthGuard><VendorLogin /></AuthGuard>} />
           <Route path='/vendor-register' element={<AuthGuard><VendorSignup /></AuthGuard>} />
-          <Route path='/vendor-home' element={
+          {/* Fleet owner panel */}
+          <Route path='/vendor-home' element={<Navigate to='/vendor' replace />} />
+          <Route path='/vendor' element={
             <VendorProtectWrapper>
-              <VendorHome />
+              <VendorLayout />
             </VendorProtectWrapper>
-          } />
+          }>
+            <Route index element={<VendorDashboard />} />
+            <Route path='drivers' element={<VendorDrivers />} />
+            <Route path='drivers/:id' element={<VendorDriverDetail />} />
+            <Route path='vehicles' element={<VendorVehicles />} />
+            <Route path='orders' element={<VendorOrders />} />
+            <Route path='account' element={<VendorAccount />} />
+            <Route path='*' element={<Navigate to='/vendor' replace />} />
+          </Route>
           <Route path='/forgot-password' element={<ForgotPassword />} />
 
           {/* Riding pages — protected with user & captain auth wrappers */}
@@ -158,6 +176,8 @@ const App = () => {
             <Route path='captains/:id' element={<AdminCaptainDetail />} />
             <Route path='riders' element={<AdminRiders />} />
             <Route path='riders/:id' element={<AdminRiderDetail />} />
+            <Route path='fleet-owners' element={<AdminVendors />} />
+            <Route path='fleet-owners/:id' element={<AdminVendorDetail />} />
             <Route path='reports' element={<AdminReports />} />
             <Route path='fares' element={<AdminFareSettings />} />
             <Route path='commission' element={<AdminCommission />} />

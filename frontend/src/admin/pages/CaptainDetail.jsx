@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import adminApi, { errorMessage, useAdminData } from '../api'
 import AccountActions from '../AccountActions'
 import { plural, formatDate, formatDateTime, formatMoney, formatName, timeAgo, VEHICLE_LABELS, VEHICLES, formatCapacity } from '../format'
@@ -135,6 +135,61 @@ const KycReview = ({ captain, onReviewed }) => {
   )
 }
 
+// Which fleet owner this driver works for; the admin can move them or make them independent
+const FleetOwnerCard = ({ captain, onChanged }) => {
+  const { data: vendors } = useAdminData('/vendors', { limit: 100 })
+  const [ editing, setEditing ] = useState(false)
+  const [ vendorId, setVendorId ] = useState(captain.vendor?._id || '')
+  const [ error, setError ] = useState('')
+  const [ isSaving, setIsSaving ] = useState(false)
+  const owner = captain.vendor
+
+  const save = async () => {
+    setIsSaving(true)
+    setError('')
+    try {
+      const response = await adminApi.patch(`/captains/${captain._id}/vendor`, { vendorId: vendorId || null })
+      const updated = response.data
+      // an independent driver comes back without the fields, so clear them explicitly
+      onChanged({ ...updated, vendor: updated.vendor || null, vendorJoinedAt: updated.vendorJoinedAt || null },
+        updated.vendor ? `Driver moved to ${updated.vendor.businessName}.` : 'Driver is now independent.')
+      setEditing(false)
+    } catch (err) {
+      setError(errorMessage(err, 'Could not change the fleet owner.'))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <Card title='Fleet owner' subtitle={owner ? `In this fleet since ${formatDate(captain.vendorJoinedAt)}` : 'Not part of any fleet'}
+      actions={!editing && <Button icon='ri-arrow-left-right-line' onClick={() => { setVendorId(owner?._id || ''); setEditing(true) }}>{owner ? 'Change' : 'Add to a fleet'}</Button>}>
+      {owner ? (
+        <DetailList items={[
+          [ 'Business', <Link key='b' to={`/admin/fleet-owners/${owner._id}`} className='hover:underline'>{owner.businessName} →</Link> ],
+          [ 'Owner', formatName(owner.fullname) ],
+          [ 'Phone', owner.phone ],
+          [ 'Fleet code', owner.fleetCode ],
+        ]} />
+      ) : <p className='text-sm text-[#c3c2b7]'>Independent driver. Their orders and earnings belong to them only.</p>}
+      {editing && (
+        <div className='mt-4 border-t border-white/10 pt-4 space-y-3'>
+          <Select label='Fleet owner' value={vendorId} onChange={e => setVendorId(e.target.value)} options={[
+            { value: '', label: 'None — independent driver' },
+            ...(vendors?.items || []).map(v => ({ value: v._id, label: `${v.businessName} · ${formatName(v.fullname)}` })),
+          ]} />
+          <p className='text-xs text-[#898781]'>Orders already done stay with the fleet they were done for. New orders count for the new fleet.</p>
+          <div className='flex gap-2'>
+            <Button variant='primary' disabled={isSaving || vendorId === (owner?._id || '')} onClick={save}>{isSaving ? 'Saving…' : 'Save'}</Button>
+            <Button variant='ghost' onClick={() => setEditing(false)}>Cancel</Button>
+          </div>
+          <ErrorBanner>{error}</ErrorBanner>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 const CaptainDetail = () => {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -201,8 +256,9 @@ const CaptainDetail = () => {
         </Card>
       </div>
 
-      <div className='mb-4'>
+      <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4 items-start'>
         <KycReview captain={data} onReviewed={(kyc, message) => merge({ kyc }, message)} />
+        <FleetOwnerCard captain={data} onChanged={merge} />
       </div>
 
       <Card title='Recent orders' subtitle='Last 20 orders assigned to this driver' padded={false}

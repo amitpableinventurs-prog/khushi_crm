@@ -20,12 +20,20 @@ const Row = ({ label, value, sub, strong, tone = '' }) => (
 
 // Older orders were placed before discounts and commission existed: the driver kept the whole fare
 const PriceBreakdown = ({ ride }) => {
-  const before = ride.fareBeforeDiscount ?? ride.fare
+  const waiting = ride.waitingCharge || 0
+  const before = ride.fareBeforeDiscount ?? (ride.fare + (ride.discount || 0) - waiting)
   const hasSplit = ride.commission !== undefined && ride.commission !== null
   return (
     <div className='space-y-2 text-sm'>
       <Row label='Vehicle fare' value={formatMoney(before - (ride.helperCharge || 0))} />
       {ride.helperCharge > 0 && <Row label={`Loading helpers × ${ride.helpers}`} value={formatMoney(ride.helperCharge)} />}
+      {waiting > 0 && (
+        <Row
+          label={`Waiting charge · ${ride.waitingMinutes} min × ${formatMoney(ride.waitingRatePerMin)}`}
+          sub={`After ${ride.waitingFreeMinutes} free min from the pickup OTP${ride.waitingChargeInCash ? ' · collected in cash' : ''}`}
+          value={formatMoney(waiting)}
+        />
+      )}
       {ride.discount > 0 && (
         <Row
           label={ride.promoKind === 'coupon' ? `Coupon ${ride.couponCode}` : 'Offer'}
@@ -123,6 +131,8 @@ const RideDetail = () => {
               [ 'Vehicle type', VEHICLE_LABELS[ ride.vehicleType ] || 'Not recorded' ],
               [ 'Distance', formatDistance(ride.distance) ],
               [ 'Estimated duration', formatDuration(ride.duration) ],
+              ride.startedAt && ride.completedAt && [ 'OTP to delivery', `${Math.floor((new Date(ride.completedAt) - new Date(ride.startedAt)) / 60000)} min` ],
+              Number.isFinite(ride.waitingFreeMinutes) && [ 'Waiting rule', `${ride.waitingFreeMinutes} min free after OTP, then ${formatMoney(ride.waitingRatePerMin)}/min` ],
               ride.status === 'cancelled' && [ 'Cancelled by', ride.cancelledBy === 'admin' ? 'Admin' : 'Customer' ],
               ride.status === 'cancelled' && ride.cancelReason && [ 'Cancel reason', ride.cancelReason ],
             ]} />
@@ -150,6 +160,7 @@ const RideDetail = () => {
                     </span>
                     <span className='flex-1'>{step.label}</span>
                     {step.status === 'pending' && <span className='text-xs text-[#898781]'>{formatDateTime(ride.createdAt)}</span>}
+                    {step.status === 'ongoing' && ride.startedAt && <span className='text-xs text-[#898781]'>{formatDateTime(ride.startedAt)}</span>}
                     {step.status === 'completed' && ride.completedAt && <span className='text-xs text-[#898781]'>{formatDateTime(ride.completedAt)}</span>}
                   </li>
                 )
@@ -198,6 +209,7 @@ const RideDetail = () => {
                 <p className='font-medium'>{formatName(ride.captain.fullname)}</p>
                 <p className='text-[#c3c2b7]'>{ride.captain.email}</p>
                 <p className='text-[#c3c2b7] capitalize'>{VEHICLE_LABELS[ ride.captain.vehicle?.vehicleType ]} · {ride.captain.vehicle?.color} · {ride.captain.vehicle?.plate}</p>
+                {ride.vendor && <p className='text-[#c3c2b7]'>Fleet: <Link to={`/admin/fleet-owners/${ride.vendor._id}`} className='hover:underline'>{ride.vendor.businessName}</Link></p>}
                 <Link to={`/admin/captains/${ride.captain._id}`} className='inline-block mt-2 text-emerald-300 hover:underline'>View driver →</Link>
               </div>
             ) : <p className='text-sm text-[#898781]'>{ride.status === 'pending' ? 'No driver has accepted yet.' : 'No driver assigned.'}</p>}
